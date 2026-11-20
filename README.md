@@ -15,18 +15,23 @@ This project integrates **computer vision, hand-landmark analysis, and ROS 2 mot
 
 ## System Architecture
 
+The system follows a modular ROS 2 architecture, separating camera input, hand gesture recognition, and robot motion control.
+
 ```mermaid
 flowchart TD
-    A[Webcam] --> B[Image Publisher]
-    B -->|/camera/image_raw| C[MediaPipe Gesture Recognition]
-    C -->|/camera/annotated| D[Annotated Camera Output]
-    C -->|/gesture_command| E[Motion Controller]
-    E --> F{Launch Mode}
-    F -->|sim| G[/cmd_vel_test]
-    G --> H[ROS-Gazebo Bridge]
-    H --> I[Gazebo Robot]
-    F -->|robot| J[/cmd_vel]
-    J --> K[iRobot Create 3]
+    A["Webcam"] --> B["vision: image_publisher"]
+    B -->|"/camera/image_raw"| C["vision: hand_mediapipe"]
+    C -->|"/camera/annotated"| D["Annotated Video"]
+    C -->|"/gesture_command"| E["motion: move"]
+
+    E --> F{"Launch Mode"}
+
+    F -->|"Simulation"| G["/cmd_vel_test"]
+    G --> H["ros_gz_bridge"]
+    H --> I["Gazebo Differential-Drive Robot"]
+
+    F -->|"Physical Robot"| J["/cmd_vel"]
+    J --> K["iRobot Create 3"]
 ```
 
 | ROS 2 package | Responsibility | Main executable |
@@ -47,7 +52,7 @@ flowchart TD
 
 ## Gesture Controls
 
-![Five hand gestures used to control the robot](assets/screenshots/gesture-controls.png)
+![Five hand gestures used to control the robot](docs/screenshots/gesture_recognition.png)
 
 | Gesture | ROS 2 command | Robot behavior |
 | --- | --- | --- |
@@ -155,7 +160,7 @@ ros2 launch gesture_bringup gesture.launch.py mode:=sim
 
 This mode starts the Gazebo world and ROS–Gazebo bridges. The motion controller publishes to `/cmd_vel_test`, which is bridged to the simulated robot.
 
-![Gesture-controlled robot in Gazebo simulation](assets/screenshots/gazebo-simulation.png)
+![Gesture-controlled robot in Gazebo simulation](docs/screenshots/gazebo_simulation.png)
 
 ### 4. Launch the physical iRobot Create 3
 
@@ -170,7 +175,7 @@ ros2 launch gesture_bringup gesture.launch.py mode:=robot
 
 This mode publishes to `/cmd_vel` for the physical robot. `robot` is the launch file's default mode; specify the mode explicitly to avoid launching the wrong target.
 
-![Physical iRobot Create 3 demonstration](assets/screenshots/physical-robot.png)
+![Physical iRobot Create 3 demonstration](docs/screenshots/physical_robot.jpg)
 
 ### Environment-specific paths
 
