@@ -3,12 +3,13 @@
 <package format="3">
   <name>gesture_bringup</name>
   <version>0.0.0</version>
-  <description>TODO: Package description</description>
-  <maintainer email="aisd@todo.todo">aisd</maintainer>
-  <license>TODO: License declaration</license>
+  <description>ROS 2 launch package for unified gesture-based robot control in Gazebo simulation and on a physical iRobot Create 3.</description>
+  <maintainer email="gao00126@algonquinlive.com">aisd</maintainer>
+  <license>N/A</license>
 
   <depend>launch</depend>
   <depend>launch_ros</depend>
+  <exec_depend>ros_gz_bridge</exec_depend>
 
   <test_depend>ament_copyright</test_depend>
   <test_depend>ament_flake8</test_depend>

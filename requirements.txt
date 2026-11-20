@@ -1,0 +1,2 @@
+# Python dependencies for gesture recognition
+mediapipe==0.10.21

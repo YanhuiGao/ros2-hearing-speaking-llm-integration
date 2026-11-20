@@ -3,9 +3,9 @@
 <package format="3">
   <name>vision</name>
   <version>0.0.0</version>
-  <description>TODO: Package description</description>
-  <maintainer email="aisd@todo.todo">aisd</maintainer>
-  <license>TODO: License declaration</license>
+  <description>ROS 2 computer vision package for real-time camera streaming and hand gesture recognition using OpenCV and MediaPipe.</description>
+  <maintainer email="gao00126@algonquinlive.com">aisd</maintainer>
+  <license>N/A</license>
 
   <test_depend>ament_copyright</test_depend>
   <test_depend>ament_flake8</test_depend>

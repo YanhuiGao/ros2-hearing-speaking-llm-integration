@@ -3,9 +3,9 @@
 <package format="3">
   <name>motion</name>
   <version>0.0.0</version>
-  <description>TODO: Package description</description>
-  <maintainer email="aisd@todo.todo">aisd</maintainer>
-  <license>TODO: License declaration</license>
+  <description>ROS 2 motion control package that converts recognized hand gestures into robot velocity commands with safety and stability mechanisms.</description>
+  <maintainer email="gao00126@algonquinlive.com">aisd</maintainer>
+  <license>N/A</license>
 
   <exec_depend>rclpy</exec_depend>
   <exec_depend>std_msgs</exec_depend>
