@@ -2,9 +2,11 @@
 
 ![ROS 2](https://img.shields.io/badge/ROS_2-Humble-22314E) ![Python](https://img.shields.io/badge/Python-3.10-3776AB) ![Platform](https://img.shields.io/badge/Ubuntu-22.04-E95420) ![Status](https://img.shields.io/badge/Status-In_Development-blue)
 
-A modular voice interaction system for robotics, combining speech recognition, speech synthesis and planned large language model integration within ROS 2.
+A modular voice interaction system for robotics, combining speech recognition, speech synthesis and planned hybrid local/cloud large language model integration within ROS 2.
 
 The project extends an existing vision-based gesture control platform toward multimodal human–robot interaction. Its engineering focus is reproducible development, modular interfaces, measurable performance and preservation of existing robot capabilities.
+
+The planned hybrid LLM architecture combines locally hosted Ollama on Ubuntu with the cloud-based Grok API through a unified response interface. This design reduces deployment complexity and avoids requiring a separate LLM host.
 
 ## Development Status
 
@@ -19,7 +21,8 @@ The project extends an existing vision-based gesture control platform toward mul
 | ROS 2 runtime, messaging and isolated builds | Validated using test nodes |
 | Existing gesture component regression | Validated with limitations |
 | Production hearing and speaking nodes | Planned |
-| Local and remote Ollama integration | Planned |
+| Local Ollama runtime on Ubuntu | Standalone operation verified |
+| Local Ollama ROS 2 integration | Planned |
 | Grok API integration | Planned |
 | Half-duplex conversation coordination | Planned |
 | Physical robot voice interaction | Not yet validated |
@@ -37,16 +40,14 @@ flowchart TD
     E --> F[Conversation Controller]
     F --> G[Response Provider Interface]
     G --> H[Echo]
-    G --> I[Local Ollama]
-    G --> J[Remote Ollama]
-    G --> K[Grok API]
-    H --> L[Speaking Service]
-    I --> L
-    J --> L
-    K --> L
-    L --> M[gTTS and Audio Playback]
-    M --> N[Speaker]
-    M -. Playback completion .-> F
+    G --> I[Local Ollama - Ubuntu]
+    G --> J[Cloud Grok API]
+    H --> K[Speaking Service]
+    I --> K
+    J --> K
+    K --> L[gTTS and Audio Playback]
+    L --> M[Speaker]
+    L -. Playback completion .-> F
     F -. Recording coordination .-> B
 ```
 
@@ -57,9 +58,10 @@ The planned half-duplex controller coordinates recording and playback to reduce 
 | Mode | Purpose | Status |
 | --- | --- | --- |
 | Echo | Repeat recognized speech without an LLM | Standalone baseline validated |
-| Local Ollama | Run inference on the Ubuntu host | Planned |
-| Remote Ollama | Offload inference to another computer | Planned |
-| Grok API | Use a hosted LLM provider | Planned |
+| Local Ollama | Run LLM inference locally on the Ubuntu host | Standalone operation verified; ROS 2 integration planned |
+| Grok API | Use a cloud-based LLM provider | Planned |
+
+The hybrid architecture supports local inference for reduced network dependency and local LLM data processing, while cloud inference provides access to additional model capabilities without requiring local LLM computing resources.
 
 Local LLM inference does not make the entire pipeline offline: the current gTTS implementation requires internet access.
 
@@ -73,7 +75,7 @@ Local LLM inference does not make the entire pipeline offline: the current gTTS 
 | Speech recognition | OpenAI Whisper base.en, CPU-only PyTorch |
 | Speech synthesis | gTTS, mpg123 |
 | HTTP integration | Requests |
-| Planned LLM providers | Ollama, Grok API |
+| Planned LLM providers | Local Ollama (Ubuntu), cloud Grok API |
 | Development | Git, GitHub, VS Code Remote SSH |
 | Existing gesture platform | MediaPipe, OpenCV |
 
@@ -82,7 +84,8 @@ Local LLM inference does not make the entire pipeline offline: the current gTTS 
 - **Modular audio pipeline:** separate recording, transcription, response generation, synthesis and playback responsibilities.
 - **ALSA-first recording:** use configurable 16 kHz mono PCM WAV capture after repeated PyAudio overflow failures on the reference hardware.
 - **Model reuse:** load Whisper once and reuse it across conversation rounds.
-- **Provider abstraction:** planned common interface for echo, local inference, remote inference and hosted APIs.
+- **Provider abstraction:** planned unified response interface supporting echo, local Ollama inference and the cloud-based Grok API.
+- **Hybrid LLM architecture:** combine local and cloud inference without requiring a separate LLM host, reducing deployment complexity and cross-machine dependencies.
 - **Runtime isolation:** separate Python environments and build artifacts for gesture and hearing development.
 - **Traceable decisions:** document alternatives, rationale, validation evidence and unresolved limitations in [Architecture Decision Records](docs/adr/README.md).
 
@@ -181,17 +184,26 @@ The production hearing packages are not yet available. Follow the [Build and Run
 - [x] Configure Python and system dependencies
 - [x] Validate standalone audio and speech pipeline
 - [x] Validate ROS 2 runtime and independent build artifacts
+- [x] Verify standalone Ollama operation on Ubuntu
 - [ ] Implement hearing and speaking ROS 2 packages
 - [ ] Integrate ROS 2 echo interaction
 - [ ] Implement common response provider interface
-- [ ] Integrate local Ollama, remote Ollama and Grok API
+- [ ] Integrate local Ollama into the ROS 2 application
+- [ ] Integrate cloud-based Grok API
 - [ ] Implement half-duplex conversation coordination
+- [ ] Compare local and cloud LLM performance
 - [ ] Evaluate accuracy, latency and reliability
 - [ ] Validate robot interaction and prepare demonstrations
 
 ## Known Limitations
 
-PyAudio recording overflow remains unresolved; ALSA is the selected baseline. Fresh-machine installation, long-duration reliability, formal speech recognition accuracy, LLM inference and physical robot voice interaction have not yet been validated. Existing MediaPipe dependency warnings and the inherited PyGObject/Pycairo warning are documented rather than silently repaired. The validation results do not establish production readiness.
+PyAudio recording overflow remains unresolved; ALSA is the selected baseline. Fresh-machine installation, long-duration reliability, formal speech recognition accuracy and physical robot voice interaction have not yet been validated.
+
+Standalone Ollama operation on Ubuntu has been verified. However, ROS 2 LLM integration, Grok API operation and resource consumption when running Whisper and Ollama within the same application remain to be evaluated.
+
+Existing MediaPipe dependency warnings and the inherited PyGObject/Pycairo warning are documented rather than silently repaired. The current gTTS implementation also requires internet access.
+
+The validation results do not establish production readiness.
 
 ## Related Project
 

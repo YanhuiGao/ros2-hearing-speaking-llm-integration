@@ -669,8 +669,8 @@ rather than automatically ignored.
 - gTTS requires internet connectivity.
 - Long-duration operation and memory stability have
   not yet been established.
-- Local Ollama, remote Ollama, and Grok API integration
-  are planned but not yet validated.
+- Hybrid LLM integration using local Ollama on Ubuntu and the cloud-based Grok API
+  is planned but not yet validated.
 - Application-level ROS 2 hearing and speaking nodes
   remain under development.
 
