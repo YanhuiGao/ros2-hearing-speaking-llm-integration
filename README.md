@@ -1,201 +1,198 @@
-# ROS 2 Vision-Based Gesture Robot Control
+# ROS 2 Hearing, Speaking & LLM Integration
 
-**Real-time hand-gesture control for a differential-drive robot in Gazebo simulation and on a physical iRobot Create 3.**
+![ROS 2](https://img.shields.io/badge/ROS_2-Humble-22314E) ![Python](https://img.shields.io/badge/Python-3.10-3776AB) ![Platform](https://img.shields.io/badge/Ubuntu-22.04-E95420) ![Status](https://img.shields.io/badge/Status-In_Development-blue)
 
-This project integrates **computer vision, hand-landmark analysis, and ROS 2 motion control**. A webcam supplies images to an OpenCV/MediaPipe perception node, which translates hand gestures into commands. A separate ROS 2 controller converts those commands into velocity messages. The same launch file supports both a simulated robot and a physical iRobot Create 3.
+A modular voice interaction system for robotics, combining speech recognition, speech synthesis and planned large language model integration within ROS 2.
 
-## Key Features
+The project extends an existing vision-based gesture control platform toward multimodal human–robot interaction. Its engineering focus is reproducible development, modular interfaces, measurable performance and preservation of existing robot capabilities.
 
-- **Five gesture commands:** forward, backward, left, right, and stop.
-- **Landmark-based gesture recognition:** MediaPipe Hands with geometric rules for finger extension and pointing direction.
-- **Modular ROS 2 architecture:** independent image, perception, motion, and launch components.
-- **Two execution modes:** Gazebo simulation (`mode:=sim`) and physical Create 3 (`mode:=robot`).
-- **Control safeguards:** startup arming, STOP priority, direction confirmation, uncertainty handling, and a command timeout.
-- **Visual feedback:** annotated camera images published on `/camera/annotated`.
+## Development Status
+
+**Current milestone: development environment validated; ROS 2 application implementation pending.**
+
+| Capability | Status |
+| --- | --- |
+| ALSA audio recording | Validated in standalone tests |
+| Whisper speech recognition | Validated in standalone tests |
+| gTTS synthesis and audio playback | Validated in standalone tests |
+| End-to-end standalone echo pipeline | Validated |
+| ROS 2 runtime, messaging and isolated builds | Validated using test nodes |
+| Existing gesture component regression | Validated with limitations |
+| Production hearing and speaking nodes | Planned |
+| Local and remote Ollama integration | Planned |
+| Grok API integration | Planned |
+| Half-duplex conversation coordination | Planned |
+| Physical robot voice interaction | Not yet validated |
 
 ## System Architecture
 
-The system follows a modular ROS 2 architecture, separating camera input, hand gesture recognition, and robot motion control.
+The following diagram represents the **target architecture**, not a deployed ROS 2 application.
 
 ```mermaid
 flowchart TD
-    A["Webcam"] --> B["vision: image_publisher"]
-    B -->|"/camera/image_raw"| C["vision: hand_mediapipe"]
-    C -->|"/camera/annotated"| D["Annotated Video"]
-    C -->|"/gesture_command"| E["motion: move"]
-
-    E --> F{"Launch Mode"}
-
-    F -->|"Simulation"| G["/cmd_vel_test"]
-    G --> H["ros_gz_bridge"]
-    H --> I["Gazebo Differential-Drive Robot"]
-
-    F -->|"Physical Robot"| J["/cmd_vel"]
-    J --> K["iRobot Create 3"]
+    A[Microphone] --> B[Recording Publisher]
+    B -->|WAV file path| C[Recording Topic]
+    C --> D[Whisper Speech Recognition]
+    D -->|Recognized text| E[Words Topic]
+    E --> F[Conversation Controller]
+    F --> G[Response Provider Interface]
+    G --> H[Echo]
+    G --> I[Local Ollama]
+    G --> J[Remote Ollama]
+    G --> K[Grok API]
+    H --> L[Speaking Service]
+    I --> L
+    J --> L
+    K --> L
+    L --> M[gTTS and Audio Playback]
+    M --> N[Speaker]
+    M -. Playback completion .-> F
+    F -. Recording coordination .-> B
 ```
 
-| ROS 2 package | Responsibility | Main executable |
+The planned half-duplex controller coordinates recording and playback to reduce self-triggering. Raw transcription text will be retained separately from any future text correction.
+
+## Interaction Modes
+
+| Mode | Purpose | Status |
 | --- | --- | --- |
-| `vision` | Camera image publishing and hand-gesture recognition | `image_publisher`, `hand_mediapipe` |
-| `motion` | Gesture-to-velocity conversion and control safeguards | `move` |
-| `gesture_bringup` | Unified launch configuration for simulation and robot modes | `gesture.launch.py` |
+| Echo | Repeat recognized speech without an LLM | Standalone baseline validated |
+| Local Ollama | Run inference on the Ubuntu host | Planned |
+| Remote Ollama | Offload inference to another computer | Planned |
+| Grok API | Use a hosted LLM provider | Planned |
 
-### ROS 2 Topics
+Local LLM inference does not make the entire pipeline offline: the current gTTS implementation requires internet access.
 
-| Topic | Message type | Purpose |
-| --- | --- | --- |
-| `/camera/image_raw` | `sensor_msgs/msg/Image` | Input camera frames |
-| `/camera/annotated` | `sensor_msgs/msg/Image` | Images with gesture annotations |
-| `/gesture_command` | `std_msgs/msg/String` | Recognized gesture command |
-| `/cmd_vel_test` | `geometry_msgs/msg/Twist` | Simulated robot velocity |
-| `/cmd_vel` | `geometry_msgs/msg/Twist` | Physical robot velocity |
+## Technology Stack
 
-## Gesture Controls
-
-![Five hand gestures used to control the robot](docs/screenshots/gesture_recognition.png)
-
-| Gesture | ROS 2 command | Robot behavior |
-| --- | --- | --- |
-| Closed fist | `STOP` | Stop |
-| Extended fingers pointing upward | `FORWARD` | Move forward |
-| Extended fingers pointing downward | `BACKWARD` | Move backward |
-| Extended fingers pointing left | `LEFT` | Rotate left |
-| Extended fingers pointing right | `RIGHT` | Rotate right |
-
-The perception node uses finger-joint angles and hand-landmark vectors to classify gestures. A pose that cannot be classified is reported as `UNKNOWN`; an absent hand is reported as `NO_HAND`.
-
-## Motion Control and Safety
-
-| Mechanism | Implementation |
+| Layer | Technology |
 | --- | --- |
-| Startup lock | Movement is disabled until a closed-fist `STOP` gesture arms the controller. |
-| STOP priority | `STOP` is accepted immediately, without direction confirmation. |
-| Direction confirmation | A new direction requires two consecutive matching gesture messages. |
-| Hand-loss handling | `NO_HAND` uses a 0.2-second grace threshold before stopping. |
-| Uncertain detection | `UNKNOWN` uses a 0.3-second grace threshold before stopping. |
-| Communication timeout | The controller stops when no new gesture message arrives for 0.5 seconds. |
-| Command publishing | Velocity messages are published at 10 Hz. |
-| Shutdown | Normal node shutdown sends a zero-velocity command. |
+| Robotics middleware | ROS 2 Humble, rclpy, Colcon |
+| Runtime | Ubuntu 22.04, Python 3.10, virtual environments |
+| Audio capture | ALSA, arecord; optional future PyAudio backend |
+| Speech recognition | OpenAI Whisper base.en, CPU-only PyTorch |
+| Speech synthesis | gTTS, mpg123 |
+| HTTP integration | Requests |
+| Planned LLM providers | Ollama, Grok API |
+| Development | Git, GitHub, VS Code Remote SSH |
+| Existing gesture platform | MediaPipe, OpenCV |
 
-After the first successful arming, STOP and NO_HAND events stop motion **without re-locking** the controller. The current linear speed is **0.10 m/s**, and the turning speed is **0.50 rad/s**. Grace thresholds are evaluated against the time of the last accepted motion command; they are not guaranteed delays measured from the first uncertain frame.
+## Engineering Design
 
-> **Safety:** These are software safeguards, not a certified emergency-stop system. Physical robot demonstrations require supervision, a clear operating area, and appropriate robot-side safety controls.
+- **Modular audio pipeline:** separate recording, transcription, response generation, synthesis and playback responsibilities.
+- **ALSA-first recording:** use configurable 16 kHz mono PCM WAV capture after repeated PyAudio overflow failures on the reference hardware.
+- **Model reuse:** load Whisper once and reuse it across conversation rounds.
+- **Provider abstraction:** planned common interface for echo, local inference, remote inference and hosted APIs.
+- **Runtime isolation:** separate Python environments and build artifacts for gesture and hearing development.
+- **Traceable decisions:** document alternatives, rationale, validation evidence and unresolved limitations in [Architecture Decision Records](docs/adr/README.md).
 
-## Project Structure
+## Validation & Performance
+
+Reference platform: Intel Core i5-5200U, approximately 8 GiB RAM, CPU-only inference, Ubuntu 22.04 and ROS 2 Humble.
+
+| Validation | Observed result |
+| --- | --- |
+| Local Python dependency pins | 28/28 matched |
+| ALSA recording | 5/5 eight-second recordings |
+| Whisper batch transcription | 5/5 functional completions |
+| Whisper mean inference time | 1.501 s per eight-second recording |
+| Whisper aggregate real-time factor | 0.188 |
+| gTTS batch synthesis and playback | 3/3 completed |
+| Standalone integrated echo pipeline | 3/3 rounds completed |
+| ROS 2 publisher/subscriber test | 5/5 messages received in order |
+| Gesture artifact isolation | 171/171 file checksums unchanged |
+| Gesture motion safety tests | 10/10 component-level tests |
+
+### Standalone Echo Pipeline Timing
+
+| Stage | Mean duration |
+| --- | ---: |
+| Recording | 8.103 s |
+| Speech recognition | 1.543 s |
+| Speech synthesis | 0.621 s |
+| Playback | 4.501 s |
+| Total conversation round | 14.768 s |
+
+Mean response latency from recording completion to player invocation was 2.164 s. Peak process RSS was 715.24 MiB. Results are from three standalone echo rounds, excluding countdowns and inter-round pauses; they are not LLM or production ROS 2 latency measurements.
+
+Functional transcription success does not imply recognition accuracy. One nine-word reference example had three substitutions (33.33% word error rate). Formal accuracy evaluation is deferred.
+
+See the [Environment Validation Report](docs/hearing-environment-validation.md) for test scope and limitations.
+
+## Repository Structure
 
 ```text
-ros2-vision-gesture-robot-control/
-├── src/
-│   ├── vision/                  # Camera and MediaPipe ROS 2 nodes
-│   ├── motion/                  # Gesture-driven motion controller
-│   └── gesture_bringup/         # Unified launch file
-├── simulation/
-│   └── worlds/
-│       └── diff_drive.sdf       # Gazebo world and robot model
-├── assets/
-│   └── screenshots/
-│       ├── gesture-controls.png
-│       ├── gazebo-simulation.png
-│       └── physical-robot.png
-├── requirements.txt             # MediaPipe Python dependency
-├── .gitignore
-└── README.md
+.
+├── README.md
+├── requirements.txt                 # Existing gesture dependencies
+├── requirements-hearing.txt         # Hearing application dependencies
+├── constraints-hearing.txt          # Validated local version pins
+├── docs/
+│   ├── hearing-environment-setup.md
+│   ├── hearing-build-guide.md
+│   ├── hearing-environment-validation.md
+│   ├── adr/                         # Architecture decisions
+│   └── screenshots/                 # Existing gesture project assets
+├── simulation/                      # Existing simulation assets
+└── src/
+    ├── vision/                      # Existing vision package
+    ├── motion/                      # Existing motion package
+    └── gesture_bringup/             # Existing gesture launch package
 ```
 
-The generated `build/`, `install/`, and `log/` directories are excluded from Git. Machine-specific Fast DDS settings are not included in the repository.
+Planned ROS 2 packages: `aisd_hearing`, `aisd_speaking` and `hearing_bringup`.
 
-## Development Environment
+## Getting Started
 
-The working development environment uses:
+### 1. Prepare the environment
 
-| Component | Version |
+Follow the [Environment Setup Guide](docs/hearing-environment-setup.md) for system dependencies, CPU-only PyTorch, Python constraints, audio configuration and Whisper model setup.
+
+### 2. Activate the hearing runtime
+
+After completing the environment setup:
+
+```bash
+source ~/ros2_hearing_venv/bin/activate
+source /opt/ros/humble/setup.bash
+python -c "import rclpy, torch, whisper, gtts, requests; print('Imports OK')"
+```
+
+Use a fresh terminal to avoid inheriting an unrelated ROS 2 overlay.
+
+### 3. Build and run
+
+The production hearing packages are not yet available. Follow the [Build and Runtime Guide](docs/hearing-build-guide.md) for the validated interpreter and artifact isolation strategy. Do not build the hearing project into the original gesture artifact directories.
+
+## Technical Documentation
+
+| Document | Description |
 | --- | --- |
-| Ubuntu | 22.04.5 LTS |
-| ROS 2 | Humble |
-| Python | 3.10.12 |
-| Gazebo Sim | 6.18.0 (Fortress) |
-| MediaPipe | 0.10.21 |
-| OpenCV | 4.5.4 (Ubuntu system package) |
+| [Environment Setup](docs/hearing-environment-setup.md) | Installation and configuration |
+| [Build and Runtime Guide](docs/hearing-build-guide.md) | Interpreter binding, overlays and isolated builds |
+| [Environment Validation](docs/hearing-environment-validation.md) | Test evidence, benchmarks and limitations |
+| [Architecture Decision Records](docs/adr/README.md) | Accepted design decisions |
+| [Requirements](requirements-hearing.txt) | Explicit application dependencies |
+| [Constraints](constraints-hearing.txt) | Validated local package versions |
 
-ROS 2 dependencies are declared in the packages' `package.xml` files. The separate MediaPipe Python environment uses `requirements.txt`. OpenCV was loaded from Ubuntu's `/usr/lib/python3/dist-packages`, rather than a pip-installed OpenCV wheel.
+## Development Roadmap
 
-**Important:** This is a record of the working environment, not a fully automated clean-machine installation. The current MediaPipe environment has access to system Python packages; a fresh environment may require additional compatible packages and configuration.
+- [x] Establish repository and branch isolation
+- [x] Configure Python and system dependencies
+- [x] Validate standalone audio and speech pipeline
+- [x] Validate ROS 2 runtime and independent build artifacts
+- [ ] Implement hearing and speaking ROS 2 packages
+- [ ] Integrate ROS 2 echo interaction
+- [ ] Implement common response provider interface
+- [ ] Integrate local Ollama, remote Ollama and Grok API
+- [ ] Implement half-duplex conversation coordination
+- [ ] Evaluate accuracy, latency and reliability
+- [ ] Validate robot interaction and prepare demonstrations
 
-## Build and Run
+## Known Limitations
 
-### 1. Set up the ROS 2 workspace
+PyAudio recording overflow remains unresolved; ALSA is the selected baseline. Fresh-machine installation, long-duration reliability, formal speech recognition accuracy, LLM inference and physical robot voice interaction have not yet been validated. Existing MediaPipe dependency warnings and the inherited PyGObject/Pycairo warning are documented rather than silently repaired. The validation results do not establish production readiness.
 
-The current launch file expects the project to be located at `~/ros2_ws`:
+## Related Project
 
-```bash
-cd ~
-git clone https://github.com/YanhuiGao/ros2-vision-gesture-robot-control.git ros2_ws
-cd ~/ros2_ws
-```
-
-Use this clone command **only if `~/ros2_ws` does not already exist**. If you already have a ROS 2 workspace, copy the repository's `src/` packages and `simulation/` directory into the expected workspace layout instead.
-
-### 2. Install ROS 2 dependencies and build
-
-On a system with ROS 2 Humble, Gazebo Fortress, `ros_gz_bridge`, and `colcon` installed:
-
-```bash
-source /opt/ros/humble/setup.bash
-cd ~/ros2_ws
-rosdep install --from-paths src --ignore-src -r -y --rosdistro humble
-colcon build --symlink-install
-source install/setup.bash
-```
-
-The launch file also expects a working MediaPipe environment at `~/ros2_mediapipe_venv` and runs `~/ros2_mediapipe_venv/bin/python` directly. Configure this environment with access to the required ROS 2 and OpenCV packages before launching. Installing `requirements.txt` alone does not configure ROS 2, Gazebo, or the physical robot's network.
-
-### 3. Launch Gazebo simulation
-
-```bash
-cd ~/ros2_ws
-source /opt/ros/humble/setup.bash
-source install/setup.bash
-ros2 launch gesture_bringup gesture.launch.py mode:=sim
-```
-
-This mode starts the Gazebo world and ROS–Gazebo bridges. The motion controller publishes to `/cmd_vel_test`, which is bridged to the simulated robot.
-
-![Gesture-controlled robot in Gazebo simulation](docs/screenshots/gazebo_simulation.png)
-
-### 4. Launch the physical iRobot Create 3
-
-Connect the robot and confirm the Ethernet/DDS configuration and ROS 2 communication before running:
-
-```bash
-cd ~/ros2_ws
-source /opt/ros/humble/setup.bash
-source install/setup.bash
-ros2 launch gesture_bringup gesture.launch.py mode:=robot
-```
-
-This mode publishes to `/cmd_vel` for the physical robot. `robot` is the launch file's default mode; specify the mode explicitly to avoid launching the wrong target.
-
-![Physical iRobot Create 3 demonstration](docs/screenshots/physical_robot.jpg)
-
-### Environment-specific paths
-
-The current launch file uses these paths:
-
-```text
-~/ros2_ws/simulation/worlds/diff_drive.sdf
-~/ros2_ws/src/vision/vision/hand_mediapipe.py
-~/ros2_mediapipe_venv/bin/python
-```
-
-If you use a different workspace or virtual-environment location, update `src/gesture_bringup/launch/gesture.launch.py`. Physical robot DDS/network settings are machine-specific and should be configured locally rather than committed to Git.
-
-## Limitations and Future Improvements
-
-- Gesture recognition can be affected by lighting, occlusion, and camera orientation.
-- Classification uses hand-landmark geometry and rules; it is **not** a separately trained gesture-classification model.
-- Launch paths and Python environment setup are currently tailored to the development machine.
-- Future work could include configurable gesture thresholds, automated tests, latency measurements, and additional robot-side safety checks.
-
-## Project Context
-
-Developed as an extension of a ROS 2 vision and motion-control assignment, with a unified workflow for Gazebo simulation and physical iRobot Create 3 demonstrations.
+[ROS 2 Vision Gesture Robot Control](https://github.com/YanhuiGao/ros2-vision-gesture-robot-control) — the preceding vision and gesture control platform, maintained separately.

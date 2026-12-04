@@ -22,3 +22,34 @@ __pycache__/
 
 # Machine-specific Fast DDS configuration
 /fastdds_ethernet.xml
+
+# Additional Python virtual environments
+venv/
+
+# Local environment variables and secrets
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Audio recordings and generated speech
+*.wav
+*.mp3
+*.flac
+*.ogg
+*.m4a
+/recordings/
+/runtime/
+
+# Local AI models and checkpoints
+/models/
+*.pt
+*.pth
+*.gguf
+*.safetensors
+*.onnx
+
+# Local caches and temporary files
+.cache/
+*.tmp
+*.log

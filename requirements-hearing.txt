@@ -1,0 +1,29 @@
+
+# ROS 2 Hearing, Speaking & LLM Integration
+# Ubuntu 22.04 | ROS 2 Humble | Python 3.10
+#
+# Install using constraints-hearing.txt.
+# Install CPU-only PyTorch separately before these dependencies.
+# ROS 2 packages are provided by the system environment.
+
+# 1. Speech Recognition
+openai-whisper
+
+# 2. Audio Recording
+# ALSA is the default backend; PyAudio is retained for compatibility.
+PyAudio
+
+# 3. Text-to-Speech
+gTTS
+
+# 4. HTTP & LLM Integration
+requests
+
+# 5. Numerical & Runtime Compatibility
+numpy
+scipy
+coverage
+
+# 6. HTTP Dependency Compatibility
+urllib3
+idna
