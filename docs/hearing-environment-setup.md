@@ -198,7 +198,7 @@ The project uses two dependency configuration files:
 | `requirements-hearing.txt` | Explicit installation targets |
 | `constraints-hearing.txt` | Validated package version constraints |
 
-The original `requirements.txt` belongs to the gesture
+The `requirements-gesture.txt` file belongs to the gesture
 recognition project and is not used for hearing setup.
 
 Run the following commands from the repository root with

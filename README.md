@@ -124,7 +124,7 @@ See the [Environment Validation Report](docs/hearing-environment-validation.md) 
 ```text
 .
 ├── README.md
-├── requirements.txt                 # Existing gesture dependencies
+├── requirements-gesture.txt         # Existing gesture dependencies
 ├── requirements-hearing.txt         # Hearing application dependencies
 ├── constraints-hearing.txt          # Validated local version pins
 ├── docs/
