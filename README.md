@@ -10,7 +10,7 @@ The planned hybrid LLM architecture combines locally hosted Ollama on Ubuntu wit
 
 ## Development Status
 
-**Current milestone: development environment validated; ROS 2 application implementation pending.**
+**Current milestone: development environment validated and architecture design established; ROS 2 application implementation pending.**
 
 | Capability | Status |
 | --- | --- |
@@ -20,8 +20,10 @@ The planned hybrid LLM architecture combines locally hosted Ollama on Ubuntu wit
 | End-to-end standalone echo pipeline | Validated |
 | ROS 2 runtime, messaging and isolated builds | Validated using test nodes |
 | Existing gesture component regression | Validated with limitations |
+| Architecture & interface design | Completed at design level; implementation validation pending |
+| ROS 2 package implementation | Planned |
 | Production hearing and speaking nodes | Planned |
-| Local Ollama runtime on Ubuntu | Standalone operation verified |
+| Local Ollama runtime on Ubuntu | Standalone operation reported by developer |
 | Local Ollama ROS 2 integration | Planned |
 | Grok API integration | Planned |
 | Half-duplex conversation coordination | Planned |
@@ -33,32 +35,48 @@ The following diagram represents the **target architecture**, not a deployed ROS
 
 ```mermaid
 flowchart TD
-    A[Microphone] --> B[Recording Publisher]
-    B -->|WAV file path| C[Recording Topic]
-    C --> D[Whisper Speech Recognition]
-    D -->|Recognized text| E[Words Topic]
-    E --> F[Conversation Controller]
-    F --> G[Response Provider Interface]
-    G --> H[Echo]
-    G --> I[Local Ollama - Ubuntu]
-    G --> J[Cloud Grok API]
-    H --> K[Speaking Service]
-    I --> K
-    J --> K
-    K --> L[gTTS and Audio Playback]
-    L --> M[Speaker]
-    L -. Playback completion .-> F
-    F -. Recording coordination .-> B
+    A[Microphone] --> R[Recording Publisher]
+    R -->|recording| W[Words Publisher - Whisper]
+    W -->|words - Core Echo| C[Speak Client]
+    W -->|words - Unified profiles| L[Response Node]
+    L --> P[Selected Provider]
+    P --> E[Echo]
+    P --> O[Local Ollama]
+    P --> G[Cloud Grok API]
+    E --> T[Response text]
+    O --> T
+    G --> T
+    T -->|response| C
+    C -->|Async service request| S[Speaking Service]
+    S --> B[gTTS and Audio Playback]
+    B --> Z[Speaker]
+    S -. Service result .-> C
+    C -. Turn completion .-> R
+    R -. Hosts .-> K[Conversation Controller]
 ```
 
-The planned half-duplex controller coordinates recording and playback to reduce self-triggering. Raw transcription text will be retained separately from any future text correction.
+### Package Architecture
+
+| Package | Build type | Responsibility |
+| --- | --- | --- |
+| `hearing_interfaces` | ament_cmake | Shared ROS 2 messages and services |
+| `hearing` | ament_python | Recording, transcription, response generation and conversation coordination |
+| `speaking` | ament_python | Speech synthesis, playback and resource cleanup |
+| `hearing_bringup` | ament_python | Launch profiles, configuration and deployment |
+
+The initial Core Echo profile uses four nodes and a manually triggered single turn. Unified Echo and local Ollama add a response node, correlated interfaces and half-duplex conversation coordination. Cloud Grok integration and performance optimization follow. The controller is hosted by the recording publisher rather than a separate node.
+
+The planned controller prevents overlapping recording and playback, blocks new turns after uncertain completion, and uses explicit readiness and completion signals. Raw transcription remains separate from any future text correction. Existing gesture packages and build artifacts are preserved.
+
+See the [Application Architecture](docs/hearing-architecture.md) and [ROS 2 Interface Specification](docs/hearing-interfaces.md) for the design baseline and open implementation gates.
 
 ## Interaction Modes
 
 | Mode | Purpose | Status |
 | --- | --- | --- |
-| Echo | Repeat recognized speech without an LLM | Standalone baseline validated |
-| Local Ollama | Run LLM inference locally on the Ubuntu host | Standalone operation verified; ROS 2 integration planned |
+| Core Echo | Repeat recognized speech without an LLM | Standalone baseline validated; ROS 2 profile planned |
+| Unified Echo | Validate the shared response provider architecture | Planned |
+| Local Ollama | Run LLM inference locally on the Ubuntu host | Standalone operation reported by developer; ROS 2 integration planned |
 | Grok API | Use a cloud-based LLM provider | Planned |
 
 The hybrid architecture supports local inference for reduced network dependency and local LLM data processing, while cloud inference provides access to additional model capabilities without requiring local LLM computing resources.
@@ -86,6 +104,7 @@ Local LLM inference does not make the entire pipeline offline: the current gTTS 
 - **Model reuse:** load Whisper once and reuse it across conversation rounds.
 - **Provider abstraction:** planned unified response interface supporting echo, local Ollama inference and the cloud-based Grok API.
 - **Hybrid LLM architecture:** combine local and cloud inference without requiring a separate LLM host, reducing deployment complexity and cross-machine dependencies.
+- **Configuration and recovery:** planned YAML-driven profiles, bounded workers, asynchronous service clients and fail-closed timeout handling.
 - **Runtime isolation:** separate Python environments and build artifacts for gesture and hearing development.
 - **Traceable decisions:** document alternatives, rationale, validation evidence and unresolved limitations in [Architecture Decision Records](docs/adr/README.md).
 
@@ -134,6 +153,9 @@ See the [Environment Validation Report](docs/hearing-environment-validation.md) 
 │   ├── hearing-environment-setup.md
 │   ├── hearing-build-guide.md
 │   ├── hearing-environment-validation.md
+│   ├── hearing-architecture.md
+│   ├── hearing-interfaces.md
+│   ├── hearing-configuration.md
 │   ├── adr/                         # Architecture decisions
 │   └── screenshots/                 # Existing gesture project assets
 ├── simulation/                      # Existing simulation assets
@@ -143,7 +165,7 @@ See the [Environment Validation Report](docs/hearing-environment-validation.md) 
     └── gesture_bringup/             # Existing gesture launch package
 ```
 
-Planned ROS 2 packages: `aisd_hearing`, `aisd_speaking` and `hearing_bringup`.
+Planned ROS 2 packages: `hearing_interfaces`, `hearing`, `speaking` and `hearing_bringup`. These packages are not yet implemented.
 
 ## Getting Started
 
@@ -174,7 +196,10 @@ The production hearing packages are not yet available. Follow the [Build and Run
 | [Environment Setup](docs/hearing-environment-setup.md) | Installation and configuration |
 | [Build and Runtime Guide](docs/hearing-build-guide.md) | Interpreter binding, overlays and isolated builds |
 | [Environment Validation](docs/hearing-environment-validation.md) | Test evidence, benchmarks and limitations |
-| [Architecture Decision Records](docs/adr/README.md) | Accepted design decisions |
+| [Application Architecture](docs/hearing-architecture.md) | Package structure, node responsibilities and lifecycle |
+| [ROS 2 Interface Specification](docs/hearing-interfaces.md) | Topics, services, messages and QoS |
+| [Configuration Reference](docs/hearing-configuration.md) | Launch profiles, parameters and error handling |
+| [Architecture Decision Records](docs/adr/README.md) | ADR-001 through ADR-012; implementation validation tracked separately |
 | [Requirements](requirements-hearing.txt) | Explicit application dependencies |
 | [Constraints](constraints-hearing.txt) | Validated local package versions |
 
@@ -184,7 +209,8 @@ The production hearing packages are not yet available. Follow the [Build and Run
 - [x] Configure Python and system dependencies
 - [x] Validate standalone audio and speech pipeline
 - [x] Validate ROS 2 runtime and independent build artifacts
-- [x] Verify standalone Ollama operation on Ubuntu
+- [x] Confirm reported standalone Ollama operation on Ubuntu
+- [x] Establish architecture, interfaces and configuration design
 - [ ] Implement hearing and speaking ROS 2 packages
 - [ ] Integrate ROS 2 echo interaction
 - [ ] Implement common response provider interface
@@ -199,9 +225,11 @@ The production hearing packages are not yet available. Follow the [Build and Run
 
 PyAudio recording overflow remains unresolved; ALSA is the selected baseline. Fresh-machine installation, long-duration reliability, formal speech recognition accuracy and physical robot voice interaction have not yet been validated.
 
-Standalone Ollama operation on Ubuntu has been verified. However, ROS 2 LLM integration, Grok API operation and resource consumption when running Whisper and Ollama within the same application remain to be evaluated.
+Standalone Ollama operation on Ubuntu has been reported by the developer; the exact model and performance remain unverified. However, ROS 2 LLM integration, Grok API operation and resource consumption when running Whisper and Ollama within the same application remain to be evaluated.
 
 Existing MediaPipe dependency warnings and the inherited PyGObject/Pycairo warning are documented rather than silently repaired. The current gTTS implementation also requires internet access.
+
+Readiness freshness, turn authorization, event ordering, resource cleanup, shutdown behavior and cross-node metrics remain implementation validation gates. The final code provenance audit is pending.
 
 The validation results do not establish production readiness.
 
