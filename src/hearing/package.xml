@@ -11,6 +11,9 @@
   <depend>std_msgs</depend>
   <depend>std_srvs</depend>
   <depend>hearing_interfaces</depend>
+  <depend>rcl_interfaces</depend>
+
+  <exec_depend>alsa-utils</exec_depend>
 
   <test_depend>ament_copyright</test_depend>
   <test_depend>ament_flake8</test_depend>

@@ -10,20 +10,21 @@ The planned hybrid LLM architecture combines locally hosted Ollama on Ubuntu wit
 
 ## Development Status
 
-**Current milestone: four ROS 2 package skeletons built and validated; application behavior implementation pending.**
+**Current milestone: audio recording implemented and validated in ROS 2; downstream speech nodes pending.**
 
 | Capability | Status |
 | --- | --- |
-| ALSA audio recording | Validated in standalone tests |
+| ALSA audio recording | Implemented and validated in ROS 2 (3/3 real recording cycles) |
 | Whisper speech recognition | Validated in standalone tests |
 | gTTS synthesis and audio playback | Validated in standalone tests |
 | End-to-end standalone echo pipeline | Validated |
 | ROS 2 runtime, messaging and isolated builds | Validated using test nodes |
 | Existing gesture component regression | Validated with limitations |
 | Architecture & interface design | Completed at design level; implementation validation pending |
-| ROS 2 package infrastructure | Built and validated; business logic pending |
+| ROS 2 package infrastructure | Built and validated; recording implemented |
 | Custom Speak service interface | Generated and type support validated |
-| Production hearing and speaking nodes | Planned |
+| RecordingPublisher | Implemented and validated |
+| Remaining hearing and speaking nodes | Planned |
 | Local Ollama runtime on Ubuntu | Standalone operation reported by developer |
 | Local Ollama ROS 2 integration | Planned |
 | Grok API integration | Planned |
@@ -128,6 +129,9 @@ Reference platform: Intel Core i5-5200U, approximately 8 GiB RAM, CPU-only infer
 | Installed modules and executables | 19/19 imports; 5/5 entry points |
 | Gesture artifact isolation (package build) | 178/178 checksums; 271/271 tree entries unchanged |
 | Gesture motion safety tests | 10/10 component-level tests |
+| Recording automated regression | 58/58 installed-package tests passed (1.12 s) |
+| ROS 2 recording integration | 3/3 cycles; mean 8.069 s for 8 s audio |
+| Final gesture artifact isolation | 178/178 checksums; 271/271 tree entries unchanged |
 
 ### Standalone Echo Pipeline Timing
 
@@ -157,6 +161,8 @@ See the [Environment Validation Report](docs/hearing-environment-validation.md) 
 │   ├── hearing-environment-setup.md
 │   ├── hearing-build-guide.md
 │   ├── hearing-package-validation.md
+│   ├── hearing-recording-implementation.md
+│   ├── hearing-recording-validation.md
 │   ├── hearing-environment-validation.md
 │   ├── hearing-architecture.md
 │   ├── hearing-interfaces.md
@@ -169,12 +175,12 @@ See the [Environment Validation Report](docs/hearing-environment-validation.md) 
     ├── motion/                      # Existing motion package
     ├── gesture_bringup/             # Existing gesture launch package
     ├── hearing_interfaces/          # Generated Speak interface
-    ├── hearing/                     # Hearing module skeletons
+    ├── hearing/                     # Recording implementation and downstream module skeletons
     ├── speaking/                    # Speaking module skeletons
     └── hearing_bringup/             # Launch and YAML resources
 ```
 
-The four hearing packages are installed and validated on the reference platform. Executable entry points currently exit explicitly with an implementation-pending message.
+The four hearing packages are installed and validated on the reference platform. The recording publisher is functional. The remaining application entry points are implementation-pending placeholders.
 
 ## Getting Started
 
@@ -196,7 +202,7 @@ Use a fresh terminal to avoid inheriting an unrelated ROS 2 overlay.
 
 ### 3. Build and run
 
-Follow the [Build and Runtime Guide](docs/hearing-build-guide.md) to build the four packages and source the independent overlay. Do not build into the original gesture artifact directories. Inspect the installed launch arguments with `ros2 launch hearing_bringup hearing.launch.py --show-args`. Do not start the full application yet: the nodes are placeholders.
+Follow the [Build and Runtime Guide](docs/hearing-build-guide.md) to build the four packages and source the independent overlay. Do not build into the original gesture artifact directories. Inspect the installed launch arguments with `ros2 launch hearing_bringup hearing.launch.py --show-args`. Do not start the full application yet: downstream nodes are placeholders. For standalone ROS 2 recording, see the [Recording Implementation Guide](docs/hearing-recording-implementation.md).
 
 ## Technical Documentation
 
@@ -205,6 +211,8 @@ Follow the [Build and Runtime Guide](docs/hearing-build-guide.md) to build the f
 | [Environment Setup](docs/hearing-environment-setup.md) | Installation and configuration |
 | [Build and Runtime Guide](docs/hearing-build-guide.md) | Interpreter binding, overlays and isolated builds |
 | [Package Validation](docs/hearing-package-validation.md) | Build, interface, installation and isolation evidence |
+| [Recording Implementation](docs/hearing-recording-implementation.md) | Recording API, lifecycle and usage |
+| [Recording Validation](docs/hearing-recording-validation.md) | Regression, hardware tests and known limitations |
 | [Environment Validation](docs/hearing-environment-validation.md) | Test evidence, benchmarks and limitations |
 | [Application Architecture](docs/hearing-architecture.md) | Package structure, node responsibilities and lifecycle |
 | [ROS 2 Interface Specification](docs/hearing-interfaces.md) | Topics, services, messages and QoS |
@@ -222,7 +230,8 @@ Follow the [Build and Runtime Guide](docs/hearing-build-guide.md) to build the f
 - [x] Confirm reported standalone Ollama operation on Ubuntu
 - [x] Establish architecture, interfaces and configuration design
 - [x] Establish and validate four ROS 2 package skeletons
-- [ ] Implement hearing and speaking node behavior
+- [x] Implement and validate ROS 2 audio recording
+- [ ] Implement remaining hearing and speaking node behavior
 - [ ] Integrate ROS 2 echo interaction
 - [ ] Implement common response provider interface
 - [ ] Integrate local Ollama into the ROS 2 application
@@ -240,7 +249,7 @@ Standalone Ollama operation on Ubuntu has been reported by the developer; the ex
 
 Existing MediaPipe dependency warnings and the inherited PyGObject/Pycairo warning are documented rather than silently repaired. The current gTTS implementation also requires internet access.
 
-Readiness freshness, turn authorization, event ordering, resource cleanup, shutdown behavior and cross-node metrics remain implementation validation gates. The final code provenance audit is pending.
+Recording-local readiness and cooperative shutdown have been validated within tested scenarios. Full conversation readiness, turn authorization, event ordering, downstream resource cleanup and cross-node metrics remain implementation validation gates. Burst request response timeouts and recording ownership limitations are documented in the [Recording Validation Report](docs/hearing-recording-validation.md). The final code provenance audit is pending.
 
 The validation results do not establish production readiness.
 
