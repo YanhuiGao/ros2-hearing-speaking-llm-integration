@@ -40,3 +40,13 @@ No completed code provenance audit; include the full applicable license if code 
 - [Architecture](../hearing-architecture.md)
 - [Interfaces](../hearing-interfaces.md)
 - [Configuration](../hearing-configuration.md)
+
+## Interim License Declaration
+
+Apache-2.0 is the candidate license for independently developed project code and documentation.
+
+Until the code provenance and licensing review is complete, package metadata uses `LicenseRef-Undetermined` as a temporary identifier. This identifier does not grant permission to use, modify, or redistribute the code.
+
+A repository-wide license declaration is deferred until ownership, third-party licensing obligations, and redistribution permissions have been verified.
+
+Applicable third-party copyright notices, license terms, and attribution requirements must be preserved.

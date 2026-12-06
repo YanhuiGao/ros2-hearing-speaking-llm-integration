@@ -38,9 +38,11 @@ Independent generated artifacts reduce cross-project build interference without 
 
 After the isolated hearing probe build, all 171 baseline file SHA-256 checks passed and the directory tree comparison showed all 257 entries unchanged. Five gesture console scripts retained system Python bindings. Both overlay discovery directions were checked. Probe artifacts were archived and empty hearing directories recreated.
 
+The subsequent isolated four-package build completed in 13.8 seconds. Before/after SHA-256 manifests matched for 178 original files, and directory tree manifests matched for 271 entries, including symbolic link targets. The tracked gesture source diff was empty. See the [Package Validation Report](../hearing-package-validation.md).
+
 ## Known Limitations
 
-Checksums do not cover every filesystem metadata attribute. Isolation does not extend to DDS, topics, services, hardware or CPU resources. Concurrent operation and production builds remain unverified.
+Checksums do not cover every filesystem metadata attribute. Isolation does not extend to DDS, topics, services, hardware or CPU resources. Concurrent operation and application-level runtime regression remain unverified.
 
 ## Related Documentation
 

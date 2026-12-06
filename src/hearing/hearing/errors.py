@@ -1,0 +1,1 @@
+"""Shared hearing application errors."""

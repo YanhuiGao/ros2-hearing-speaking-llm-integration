@@ -10,7 +10,7 @@ The planned hybrid LLM architecture combines locally hosted Ollama on Ubuntu wit
 
 ## Development Status
 
-**Current milestone: development environment validated and architecture design established; ROS 2 application implementation pending.**
+**Current milestone: four ROS 2 package skeletons built and validated; application behavior implementation pending.**
 
 | Capability | Status |
 | --- | --- |
@@ -21,7 +21,8 @@ The planned hybrid LLM architecture combines locally hosted Ollama on Ubuntu wit
 | ROS 2 runtime, messaging and isolated builds | Validated using test nodes |
 | Existing gesture component regression | Validated with limitations |
 | Architecture & interface design | Completed at design level; implementation validation pending |
-| ROS 2 package implementation | Planned |
+| ROS 2 package infrastructure | Built and validated; business logic pending |
+| Custom Speak service interface | Generated and type support validated |
 | Production hearing and speaking nodes | Planned |
 | Local Ollama runtime on Ubuntu | Standalone operation reported by developer |
 | Local Ollama ROS 2 integration | Planned |
@@ -74,7 +75,7 @@ See the [Application Architecture](docs/hearing-architecture.md) and [ROS 2 Inte
 
 | Mode | Purpose | Status |
 | --- | --- | --- |
-| Core Echo | Repeat recognized speech without an LLM | Standalone baseline validated; ROS 2 profile planned |
+| Core Echo | Repeat recognized speech without an LLM | Standalone baseline validated; ROS 2 launch skeleton available |
 | Unified Echo | Validate the shared response provider architecture | Planned |
 | Local Ollama | Run LLM inference locally on the Ubuntu host | Standalone operation reported by developer; ROS 2 integration planned |
 | Grok API | Use a cloud-based LLM provider | Planned |
@@ -122,7 +123,10 @@ Reference platform: Intel Core i5-5200U, approximately 8 GiB RAM, CPU-only infer
 | gTTS batch synthesis and playback | 3/3 completed |
 | Standalone integrated echo pipeline | 3/3 rounds completed |
 | ROS 2 publisher/subscriber test | 5/5 messages received in order |
-| Gesture artifact isolation | 171/171 file checksums unchanged |
+| Gesture artifact isolation (runtime probe) | 171/171 file checksums unchanged |
+| Four-package isolated build | 4/4 packages, 13.8 s |
+| Installed modules and executables | 19/19 imports; 5/5 entry points |
+| Gesture artifact isolation (package build) | 178/178 checksums; 271/271 tree entries unchanged |
 | Gesture motion safety tests | 10/10 component-level tests |
 
 ### Standalone Echo Pipeline Timing
@@ -139,7 +143,7 @@ Mean response latency from recording completion to player invocation was 2.164 s
 
 Functional transcription success does not imply recognition accuracy. One nine-word reference example had three substitutions (33.33% word error rate). Formal accuracy evaluation is deferred.
 
-See the [Environment Validation Report](docs/hearing-environment-validation.md) for test scope and limitations.
+See the [Environment Validation Report](docs/hearing-environment-validation.md) for standalone test scope and limitations. See the [Package Validation Report](docs/hearing-package-validation.md) for the installed package checks.
 
 ## Repository Structure
 
@@ -152,6 +156,7 @@ See the [Environment Validation Report](docs/hearing-environment-validation.md) 
 ├── docs/
 │   ├── hearing-environment-setup.md
 │   ├── hearing-build-guide.md
+│   ├── hearing-package-validation.md
 │   ├── hearing-environment-validation.md
 │   ├── hearing-architecture.md
 │   ├── hearing-interfaces.md
@@ -162,10 +167,14 @@ See the [Environment Validation Report](docs/hearing-environment-validation.md) 
 └── src/
     ├── vision/                      # Existing vision package
     ├── motion/                      # Existing motion package
-    └── gesture_bringup/             # Existing gesture launch package
+    ├── gesture_bringup/             # Existing gesture launch package
+    ├── hearing_interfaces/          # Generated Speak interface
+    ├── hearing/                     # Hearing module skeletons
+    ├── speaking/                    # Speaking module skeletons
+    └── hearing_bringup/             # Launch and YAML resources
 ```
 
-Planned ROS 2 packages: `hearing_interfaces`, `hearing`, `speaking` and `hearing_bringup`. These packages are not yet implemented.
+The four hearing packages are installed and validated on the reference platform. Executable entry points currently exit explicitly with an implementation-pending message.
 
 ## Getting Started
 
@@ -187,7 +196,7 @@ Use a fresh terminal to avoid inheriting an unrelated ROS 2 overlay.
 
 ### 3. Build and run
 
-The production hearing packages are not yet available. Follow the [Build and Runtime Guide](docs/hearing-build-guide.md) for the validated interpreter and artifact isolation strategy. Do not build the hearing project into the original gesture artifact directories.
+Follow the [Build and Runtime Guide](docs/hearing-build-guide.md) to build the four packages and source the independent overlay. Do not build into the original gesture artifact directories. Inspect the installed launch arguments with `ros2 launch hearing_bringup hearing.launch.py --show-args`. Do not start the full application yet: the nodes are placeholders.
 
 ## Technical Documentation
 
@@ -195,6 +204,7 @@ The production hearing packages are not yet available. Follow the [Build and Run
 | --- | --- |
 | [Environment Setup](docs/hearing-environment-setup.md) | Installation and configuration |
 | [Build and Runtime Guide](docs/hearing-build-guide.md) | Interpreter binding, overlays and isolated builds |
+| [Package Validation](docs/hearing-package-validation.md) | Build, interface, installation and isolation evidence |
 | [Environment Validation](docs/hearing-environment-validation.md) | Test evidence, benchmarks and limitations |
 | [Application Architecture](docs/hearing-architecture.md) | Package structure, node responsibilities and lifecycle |
 | [ROS 2 Interface Specification](docs/hearing-interfaces.md) | Topics, services, messages and QoS |
@@ -211,7 +221,8 @@ The production hearing packages are not yet available. Follow the [Build and Run
 - [x] Validate ROS 2 runtime and independent build artifacts
 - [x] Confirm reported standalone Ollama operation on Ubuntu
 - [x] Establish architecture, interfaces and configuration design
-- [ ] Implement hearing and speaking ROS 2 packages
+- [x] Establish and validate four ROS 2 package skeletons
+- [ ] Implement hearing and speaking node behavior
 - [ ] Integrate ROS 2 echo interaction
 - [ ] Implement common response provider interface
 - [ ] Integrate local Ollama into the ROS 2 application

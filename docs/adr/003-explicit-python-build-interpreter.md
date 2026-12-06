@@ -38,9 +38,11 @@ Explicit interpreter selection was verified using an ament_python runtime probe 
 
 The isolated runtime probe used the hearing virtual environment interpreter, imported ROS 2 and hearing dependencies, initialized a node, completed three timer callbacks and shut down successfully.
 
+The subsequent four-package build verified all five Python console script interpreter bindings. CMake cache entries `PYTHON_EXECUTABLE`, `Python3_EXECUTABLE` and `_Python3_EXECUTABLE` all pointed to the hearing virtual environment Python. Generated Speak type support loaded successfully. See the [Package Validation Report](../hearing-package-validation.md).
+
 ## Known Limitations
 
-Validated for ament_python on the reference platform, not all build types. Production package builds remain unverified. Never run an unrestricted hearing build into the original gesture artifact directories.
+Validated for ament_python and the hearing_interfaces ament_cmake package on the reference platform, not all build types. Application behavior remains unverified. Never run an unrestricted hearing build into the original gesture artifact directories.
 
 ## Related Documentation
 

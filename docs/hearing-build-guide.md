@@ -1,4 +1,3 @@
-
 # Hearing, Speaking & LLM Integration — Build and Runtime Guide
 
 ## 1. Overview
@@ -23,9 +22,7 @@ The build architecture is designed to provide:
 Before proceeding, complete the environment configuration
 described in the [Environment Setup Guide](hearing-environment-setup.md).
 
-The build strategy has been validated using a temporary
-ROS 2 Python runtime probe. The production hearing,
-speaking, and bringup packages are under development.
+The build strategy has been validated using a temporary runtime probe and the four hearing package skeletons. Application node behavior remains under development.
 
 ## 2. Workspace and Branch Architecture
 
@@ -76,16 +73,14 @@ The existing gesture packages are preserved:
 | motion | Gesture-based motion control |
 | gesture_bringup | Gesture system launch configuration |
 
-The following hearing packages are planned:
+The following hearing packages have been created and built:
 
-| Package | Planned Responsibility |
+| Package | Responsibility |
 |---|---|
-| aisd_hearing | Audio recording and speech recognition |
-| aisd_speaking | Response generation and speech synthesis |
-| hearing_bringup | Hearing system launch configuration |
-
-The planned package names and responsibilities may
-be refined during application development.
+| hearing_interfaces | Shared ROS 2 interfaces |
+| hearing | Recording, transcription and response coordination |
+| speaking | Speech synthesis and playback |
+| hearing_bringup | Launch and configuration |
 
 ## 3. Python Runtime Isolation
 
@@ -137,8 +132,7 @@ bind to the hearing virtual environment.
 This behavior has been verified using an ament_python
 runtime probe.
 
-Other ROS 2 build types may require additional
-interpreter configuration.
+The four-package build also verified ament_cmake ROSIDL generation using explicit CMake Python interpreter arguments.
 
 ### 3.3 Gesture Runtime Compatibility
 
@@ -351,14 +345,11 @@ python /usr/bin/colcon list --base-paths src
 The existing gesture packages are available in the
 shared source workspace.
 
-The production hearing packages must be created before
-they can be selected for a build.
+All four hearing packages should be listed alongside the three existing gesture packages.
 
 ### 6.3 Build Hearing Packages
 
-The following command defines the intended production
-build procedure after the hearing packages have been
-implemented.
+The following command was validated for the four package skeletons. Use a clean underlay and the active hearing virtual environment with the build paths defined in Section 4.
 
 ```bash
 python /usr/bin/colcon \
@@ -367,32 +358,14 @@ python /usr/bin/colcon \
     --base-paths src \
     --build-base "$HEARING_BUILD_BASE" \
     --install-base "$HEARING_INSTALL_BASE" \
-    --packages-select \
-        aisd_hearing \
-        aisd_speaking \
-        hearing_bringup
+    --packages-select hearing_interfaces hearing speaking hearing_bringup \
+    --executor sequential \
+    --cmake-args \
+        -DPython3_EXECUTABLE="$VIRTUAL_ENV/bin/python" \
+        -DPYTHON_EXECUTABLE="$VIRTUAL_ENV/bin/python"
 ```
 
-This command:
-
-- Uses the active hearing Python interpreter.
-- Restricts package discovery to the source directory.
-- Places build artifacts in the independent hearing
-  build directory.
-- Places installed packages in the independent hearing
-  install directory.
-- Stores build logs outside the gesture workspace.
-- Selects the intended hearing application packages.
-
-If additional workspace dependencies are introduced,
-the package selection must be updated accordingly.
-
-Do not execute this production build command until
-the selected packages exist.
-
-The directory isolation and interpreter selection
-strategy has been validated using a temporary runtime
-probe. The production package build remains unverified.
+The command isolates all generated artifacts, selects only hearing packages and binds CMake Python discovery to the hearing environment. Sequential execution limits package-level concurrency. Standard installation (without `--symlink-install`) allows installed resource integrity checks. The reference build completed all four packages in 13.8 seconds.
 
 ### 6.4 Build Result Verification
 
@@ -444,24 +417,18 @@ echo "$AMENT_PREFIX_PATH"
 
 ### 7.2 Package and Executable Discovery
 
-After production packages become available, inspect
-their installed locations and registered executables:
+After building and sourcing the hearing overlay, inspect the installed packages:
 
 ```bash
-ros2 pkg prefix aisd_hearing
-ros2 pkg prefix aisd_speaking
-ros2 pkg prefix hearing_bringup
-
-ros2 pkg executables aisd_hearing
-ros2 pkg executables aisd_speaking
+for pkg in hearing_interfaces hearing speaking hearing_bringup; do
+    ros2 pkg prefix "$pkg"
+done
+ros2 pkg executables hearing
+ros2 pkg executables speaking
+ros2 interface show hearing_interfaces/srv/Speak
 ```
 
-Package prefixes should resolve to the independent
-hearing install directory.
-
-These commands are intended for the completed
-application packages and will not succeed before
-those packages are built and sourced.
+All four prefixes should resolve under the independent hearing install directory. Five executable entry points and the generated Speak interface have been validated.
 
 ### 7.3 Python Interpreter Binding
 
@@ -503,20 +470,13 @@ ROS 2 packages and hearing-specific dependencies.
 
 ### 7.5 Application Launch
 
-Production node and launch commands will be documented
-after the application packages and launch configuration
-have been implemented.
+Inspect the installed launch configuration without starting nodes:
 
-The planned launch configuration will coordinate
-audio recording, speech recognition, response generation,
-and speech synthesis.
+```bash
+ros2 launch hearing_bringup hearing.launch.py --show-args
+```
 
-The final application is intended to use half-duplex
-conversation control to prevent microphone capture
-during robot speech playback.
-
-This application-level behavior has not yet been
-validated through ROS 2 production nodes.
+The default profile is `core_echo` with manual activation. The other profiles and continuous mode are rejected at this stage. Do not launch the complete application yet: all five executable entry points remain fail-fast placeholders. Runtime parameter binding, half-duplex control and end-to-end communication remain unvalidated.
 
 ## 8. Switching Between Projects
 
@@ -686,6 +646,8 @@ The original gesture build artifacts remained unchanged
 during the isolated hearing build, according to the
 recorded file checksums and directory tree comparison.
 
+The subsequent four-package build passed all 16 infrastructure checks, including 19 module imports, five executable bindings, generated Speak type support, installed launch resources, and preservation of 178 file checksums and 271 tree entries. See the [Package Validation Report](hearing-package-validation.md).
+
 ### 10.2 Existing Gesture Compatibility
 
 The existing gesture environment was also checked
@@ -701,12 +663,10 @@ than a complete simultaneous end-to-end system test.
 
 ### 10.3 Known Limitations
 
-- The production hearing packages have not yet been
-  built or executed.
+- Package skeletons have been built and their fail-fast entry points executed; business logic remains unimplemented.
 - The runtime probe validates Python and ROS 2 runtime
   compatibility, not complete application functionality.
-- The build strategy was validated for ament_python
-  packages on the reference platform.
+- The build strategy was validated for ament_python and the hearing_interfaces ament_cmake package on the reference platform, not all possible build types.
 - File checksum verification does not cover every
   filesystem metadata attribute.
 - Build artifact isolation does not provide DDS or

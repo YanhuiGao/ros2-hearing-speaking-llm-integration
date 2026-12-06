@@ -1,0 +1,5 @@
+# Text to be synthesized and played.
+string words
+---
+# Completion status of the speaking operation.
+string response

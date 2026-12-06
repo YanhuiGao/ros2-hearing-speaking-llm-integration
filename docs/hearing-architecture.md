@@ -1,6 +1,6 @@
 # Hearing Application Architecture
 
-Status: design baseline; production implementation and validation pending.
+Status: package infrastructure built and validated; application behavior and runtime integration pending.
 
 ## Scope
 
@@ -29,14 +29,14 @@ flowchart LR
  C -->|turn result| R
 ```
 
-## Planned modules
+## Module structure
 
-- hearing: audio_utils.py, audio_recorder.py, recording_publisher.py, speech_recognizer.py, words_publisher.py, speak_client.py, response_node.py, conversation_state.py, conversation_controller.py, conversation_metrics.py, errors.py, providers/base.py, providers/echo.py, providers/ollama.py, providers/grok.py.
+- hearing: audio_utils.py, audio_recorder.py, recording_publisher.py, speech_recognizer.py, words_publisher.py, speak_client.py, response_node.py, conversation_state.py, conversation_controller.py, conversation_metrics.py, errors.py, providers/base.py, providers/echo.py, providers/ollama.py, providers/grok.py, providers/factory.py.
 - speaking: speech_synthesizer.py, audio_player.py, speak.py.
 - hearing_bringup: launch/hearing.launch.py, config/hearing.yaml.
 - hearing_interfaces: Speak.srv initially; four messages and SpeakTurn.srv in P1.
 
-Package metadata, tests and factory placement are implementation details. The earlier 20-file baseline expands to 26 planned primary files (five additional interfaces and errors.py), excluding metadata and tests.
+The current skeleton contains 22 primary files (16 hearing, 3 speaking, 2 bringup and 1 interface). Five additional correlated interfaces are planned for P1, bringing the target to 27 primary files. Metadata, package initializers, build declarations and tests are excluded. The current package tree contains 49 version-control candidate files.
 
 ## Conversation lifecycle
 
@@ -48,7 +48,7 @@ Recorder owns WAV until STT release; P0 manual cleanup after confirmed consumpti
 
 ## Deployment and evidence
 
-Ubuntu 22.04, ROS Humble, Python 3.10; hearing venv and external build directories. Standalone Echo baseline: 3/3 rounds, mean total 14.768 s, STT 1.543 s, RTF 0.193, peak process RSS 715.24 MiB. These are historical measurements, not ROS application results. Local Ollama operation reported; exact model unverified. No production hearing tests or physical robot voice tests completed.
+Ubuntu 22.04, ROS Humble, Python 3.10; hearing venv and external build directories. Standalone Echo baseline: 3/3 rounds, mean total 14.768 s, STT 1.543 s, RTF 0.193, peak process RSS 715.24 MiB. These are historical measurements, not ROS application results. Local Ollama operation reported; exact model unverified. The four package skeletons built successfully; generated Speak type support, installed modules, entry points and launch resources passed infrastructure checks. No application-level hearing or physical robot voice tests have been completed. See the [Package Validation Report](hearing-package-validation.md).
 
 ## Open implementation gates
 

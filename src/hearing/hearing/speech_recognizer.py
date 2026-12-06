@@ -1,0 +1,1 @@
+"""Whisper-based speech recognition."""
