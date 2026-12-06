@@ -165,4 +165,3 @@
     heartbeat_interval: 1.0
     log_conversation: false
     enable_metrics: true
-    
