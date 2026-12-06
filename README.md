@@ -10,21 +10,22 @@ The planned hybrid LLM architecture combines locally hosted Ollama on Ubuntu wit
 
 ## Development Status
 
-**Current milestone: audio recording implemented and validated in ROS 2; downstream speech nodes pending.**
+**Current milestone: asynchronous audio recording and local speech recognition implemented and validated in ROS 2; speech synthesis and conversational integration pending.**
 
 | Capability | Status |
 | --- | --- |
 | ALSA audio recording | Implemented and validated in ROS 2 (3/3 real recording cycles) |
-| Whisper speech recognition | Validated in standalone tests |
+| Whisper speech recognition | Implemented and validated in ROS 2 (6/6 real-time recording-to-STT cycles) |
 | gTTS synthesis and audio playback | Validated in standalone tests |
 | End-to-end standalone echo pipeline | Validated |
 | ROS 2 runtime, messaging and isolated builds | Validated using test nodes |
 | Existing gesture component regression | Validated with limitations |
 | Architecture & interface design | Completed at design level; implementation validation pending |
-| ROS 2 package infrastructure | Built and validated; recording implemented |
+| ROS 2 package infrastructure | Built and validated; recording and speech recognition implemented |
 | Custom Speak service interface | Generated and type support validated |
 | RecordingPublisher | Implemented and validated |
-| Remaining hearing and speaking nodes | Planned |
+| WordsPublisher | Implemented and validated |
+| Remaining response and speaking node behavior | Planned |
 | Local Ollama runtime on Ubuntu | Standalone operation reported by developer |
 | Local Ollama ROS 2 integration | Planned |
 | Grok API integration | Planned |
@@ -103,7 +104,10 @@ Local LLM inference does not make the entire pipeline offline: the current gTTS 
 
 - **Modular audio pipeline:** separate recording, transcription, response generation, synthesis and playback responsibilities.
 - **ALSA-first recording:** use configurable 16 kHz mono PCM WAV capture after repeated PyAudio overflow failures on the reference hardware.
-- **Model reuse:** load Whisper once and reuse it across conversation rounds.
+- **Model reuse:** load the cached Whisper model once during initialization and reuse it across transcription requests.
+- **Asynchronous transcription:** isolate CPU-intensive inference in a single-worker executor while maintaining ROS 2 responsiveness.
+- **No-speech filtering:** suppress likely non-speech output using Whisper segment-level probability metadata.
+- **STT resource safety:** validate input audio, reject overlapping requests, publish readiness and outcome events, and support cooperative shutdown.
 - **Provider abstraction:** planned unified response interface supporting echo, local Ollama inference and the cloud-based Grok API.
 - **Hybrid LLM architecture:** combine local and cloud inference without requiring a separate LLM host, reducing deployment complexity and cross-machine dependencies.
 - **Configuration and recovery:** planned YAML-driven profiles, bounded workers, asynchronous service clients and fail-closed timeout handling.
@@ -132,6 +136,19 @@ Reference platform: Intel Core i5-5200U, approximately 8 GiB RAM, CPU-only infer
 | Recording automated regression | 58/58 installed-package tests passed (1.12 s) |
 | ROS 2 recording integration | 3/3 cycles; mean 8.069 s for 8 s audio |
 | Final gesture artifact isolation | 178/178 checksums; 271/271 tree entries unchanged |
+| Speech recognition automated regression | 155/155 STT-specific tests passed |
+| Combined installed-package regression | 213/213 tests passed (5.30 s) |
+| No-speech filter evaluation | 8/8 speech samples preserved; 4/4 no-speech samples suppressed |
+| STT runtime error handling | 18/18 scenarios passed |
+| STT invalid startup configurations | 8/8 passed |
+| STT lifecycle validation | 4/4 shutdown scenarios passed |
+| Real-time recording-to-STT integration | 6/6 cycles completed |
+| Mean recording-to-STT latency | 9.693 s |
+| Mean STT stage latency | 1.594 s |
+| Integrated error handling and recovery | 5/5 scenarios passed |
+| Final hearing package build | 4/4 packages, 6.19 s (incremental) |
+| Source-to-install module integrity | 22/22 modules matched |
+| Gesture source integrity | 31/31 original files unchanged |
 
 ### Standalone Echo Pipeline Timing
 
@@ -213,6 +230,8 @@ Follow the [Build and Runtime Guide](docs/hearing-build-guide.md) to build the f
 | [Package Validation](docs/hearing-package-validation.md) | Build, interface, installation and isolation evidence |
 | [Recording Implementation](docs/hearing-recording-implementation.md) | Recording API, lifecycle and usage |
 | [Recording Validation](docs/hearing-recording-validation.md) | Regression, hardware tests and known limitations |
+| [Speech Recognition Implementation](docs/hearing-stt-implementation.md) | Whisper inference, asynchronous execution and lifecycle |
+| [Speech Recognition Validation](docs/hearing-stt-validation.md) | Functional tests, runtime integration and performance evidence |
 | [Environment Validation](docs/hearing-environment-validation.md) | Test evidence, benchmarks and limitations |
 | [Application Architecture](docs/hearing-architecture.md) | Package structure, node responsibilities and lifecycle |
 | [ROS 2 Interface Specification](docs/hearing-interfaces.md) | Topics, services, messages and QoS |
@@ -231,7 +250,9 @@ Follow the [Build and Runtime Guide](docs/hearing-build-guide.md) to build the f
 - [x] Establish architecture, interfaces and configuration design
 - [x] Establish and validate four ROS 2 package skeletons
 - [x] Implement and validate ROS 2 audio recording
-- [ ] Implement remaining hearing and speaking node behavior
+- [x] Implement and validate local Whisper speech recognition
+- [x] Validate recording-to-transcription ROS 2 integration
+- [ ] Implement remaining response and speaking node behavior
 - [ ] Integrate ROS 2 echo interaction
 - [ ] Implement common response provider interface
 - [ ] Integrate local Ollama into the ROS 2 application
@@ -250,6 +271,12 @@ Standalone Ollama operation on Ubuntu has been reported by the developer; the ex
 Existing MediaPipe dependency warnings and the inherited PyGObject/Pycairo warning are documented rather than silently repaired. The current gTTS implementation also requires internet access.
 
 Recording-local readiness and cooperative shutdown have been validated within tested scenarios. Full conversation readiness, turn authorization, event ordering, downstream resource cleanup and cross-node metrics remain implementation validation gates. Burst request response timeouts and recording ownership limitations are documented in the [Recording Validation Report](docs/hearing-recording-validation.md). The final code provenance audit is pending.
+
+Speech recognition currently uses fixed-duration English audio and CPU-based Whisper inference. The no-speech filter has been evaluated on a limited calibration dataset rather than an independent benchmark. Recognition errors and repeated phrases remain possible.
+
+Active Whisper inference cannot be forcibly cancelled by the current implementation. Streaming transcription, pre-inference voice activity detection, hard inference deadlines, turn identifiers and automatic audio-retention management remain deferred.
+
+Recording and transcription concurrency protection currently operate at the component level. Full conversation-level mutual exclusion remains a subsequent integration objective.
 
 The validation results do not establish production readiness.
 
