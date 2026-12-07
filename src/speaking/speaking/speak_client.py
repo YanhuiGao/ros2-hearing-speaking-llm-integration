@@ -151,7 +151,7 @@ class SpeakClient(Node):
             return
 
         if self.echo_enabled:
-            text = f'I heard: "{text}"'
+            text = f"I heard: {text}"
 
         if self.log_transcription:
             self.get_logger().info(f"Speaking: {text!r}")

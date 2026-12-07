@@ -31,6 +31,7 @@ class ConversationController(Node):
         "stt_stage_timeout": 30.0,
         "response_stage_timeout": 150.0,
         "speaking_stage_timeout": 125.0,
+        "moving_stage_timeout": 135.0,
         "turn_timeout": 330.0,
     }
 
@@ -67,6 +68,8 @@ class ConversationController(Node):
         self.record_future = None
         self.readiness = {}
         self.turn_count = 0
+        self.motion_done = False
+        self.speech_done = False
 
         readiness_qos = QoSProfile(
             depth=1,
@@ -219,6 +222,8 @@ class ConversationController(Node):
 
         self.turn_count += 1
         self.turn_started = monotonic()
+        self.motion_done = False
+        self.speech_done = False
 
         # Reserve the entire conversation before recording.
         self.transition(State.LISTENING)
@@ -289,6 +294,22 @@ class ConversationController(Node):
             ):
                 self.transition(State.THINKING)
 
+        elif event == "motion_requested":
+            if self.enable_motion and self.state in (
+                State.LISTENING,
+                State.TRANSCRIBING,
+                State.THINKING,
+            ):
+                self.transition(State.MOVING)
+
+        elif event == "motion_completed":
+            if self.state == State.MOVING:
+                self.motion_done = True
+                self.check_motion_completion()
+
+        elif event == "motion_failed":
+            self.fail_turn(event)
+
         elif event == "response_completed":
             if self.state in (
                 State.LISTENING,
@@ -298,13 +319,20 @@ class ConversationController(Node):
                 self.transition(State.SPEAKING)
 
         elif event == "speaking_completed":
-            self.finish_turn("OK")
+            if self.state == State.MOVING:
+                self.speech_done = True
+                self.check_motion_completion()
+            else:
+                self.finish_turn("OK")
 
         elif event == "stt_no_text":
             self.finish_turn("NO_TEXT")
 
         elif event == "response_failed":
-            self.finish_turn("RESPONSE_FAILED")
+            if self.state == State.MOVING:
+                self.fail_turn(event)
+            else:
+                self.finish_turn("RESPONSE_FAILED")
 
         elif event in (
             "recording_failed",
@@ -312,6 +340,15 @@ class ConversationController(Node):
             "speaking_failed",
         ):
             self.fail_turn(event)
+
+    def check_motion_completion(self):
+        """Finish only after motion and speech both complete."""
+        if (
+            self.state == State.MOVING
+            and self.motion_done
+            and self.speech_done
+        ):
+            self.finish_turn("OK")
 
     def finish_turn(self, status):
         if self.turn_started is not None:
@@ -390,6 +427,8 @@ class ConversationController(Node):
                 self.response_stage_timeout,
             State.SPEAKING:
                 self.speaking_stage_timeout,
+            State.MOVING:
+                self.moving_stage_timeout,
         }
 
         if elapsed > stage_timeouts[self.state]:

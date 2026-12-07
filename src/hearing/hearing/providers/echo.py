@@ -7,4 +7,4 @@ class EchoProvider(BaseProvider):
     """Repeat the recognized user input."""
 
     def generate_response(self, text: str) -> str:
-        return f'I heard: "{text}"'
+        return f"I heard: {text}"

@@ -1,6 +1,7 @@
 """Frame-based voice activity detection for PCM16 audio."""
 
 import math
+import audioop
 
 from collections import deque
 from dataclasses import dataclass
@@ -21,6 +22,9 @@ class VadResult:
 
 class VoiceActivityDetector:
     """Detect speech boundaries in a mono PCM16 audio stream."""
+
+    MIN_FRAME_RMS = 100
+    MIN_ONSET_FRAMES = 3
 
     def __init__(
         self,
@@ -131,9 +135,17 @@ class VoiceActivityDetector:
 
         self._captured_frames += 1
 
-        is_speech = self._vad.is_speech(
+        vad_detected = self._vad.is_speech(
             frame,
             self.sample_rate,
+        )
+
+        # Reject very low-energy audio frames.
+        rms = audioop.rms(frame, 2)
+
+        is_speech = (
+            vad_detected
+            and rms >= self.MIN_FRAME_RMS
         )
 
         if not self._speech_started:
@@ -145,8 +157,8 @@ class VoiceActivityDetector:
             else:
                 self._onset_frames = 0
 
-            # Require two consecutive voiced frames.
-            if self._onset_frames >= 2:
+            # Require consecutive validated speech frames.
+            if self._onset_frames >= self.MIN_ONSET_FRAMES:
 
                 self._speech_started = True
 

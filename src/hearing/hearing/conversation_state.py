@@ -9,6 +9,7 @@ class ConversationState(str, Enum):
     LISTENING = "LISTENING"
     TRANSCRIBING = "TRANSCRIBING"
     THINKING = "THINKING"
+    MOVING = "MOVING"
     SPEAKING = "SPEAKING"
     COOLDOWN = "COOLDOWN"
     ERROR = "ERROR"

@@ -115,6 +115,7 @@ class VoiceMotion(Node):
         self.command = "STOP"
         self.active = False
         self.deadline = 0.0
+        self.started_reported = False
 
         self.heartbeat_timer = self.create_timer(
             1.0,
@@ -176,7 +177,7 @@ class VoiceMotion(Node):
             self.controller_seen is not None
             and monotonic() - self.controller_seen
                 <= self.controller_timeout
-            and self.controller_state == "THINKING"
+            and self.controller_state == "MOVING"
         )
 
     def publish_result(self, result):
@@ -218,6 +219,7 @@ class VoiceMotion(Node):
 
         self.command = command
         self.active = True
+        self.started_reported = False
         durations = {
             "FORWARD": self.forward_duration,
             "BACKWARD": self.backward_duration,
@@ -278,6 +280,12 @@ class VoiceMotion(Node):
 
         self.publisher.publish(twist)
 
+        if not self.started_reported:
+            self.started_reported = True
+            self.publish_result(
+                f"STARTED:{self.command}"
+            )
+
     def stop_robot(self):
         """Cancel active motion and publish zero velocity."""
         was_active = self.active
@@ -285,6 +293,7 @@ class VoiceMotion(Node):
         self.command = "STOP"
         self.active = False
         self.deadline = 0.0
+        self.started_reported = False
 
         if rclpy.ok() and (
             self.enable_motion or was_active

@@ -32,7 +32,8 @@ class SpeechRecognizer:
     """Manage the Whisper model and speech recognition configuration."""
 
 
-    NO_SPEECH_PROBABILITY_THRESHOLD = 0.7
+    NO_SPEECH_PROBABILITY_THRESHOLD = 0.6
+    MIN_AVG_LOGPROB = -1.0
 
     def __init__(
         self,
@@ -284,38 +285,50 @@ class SpeechRecognizer:
 
     @staticmethod
     def _filter_no_speech(result: dict, text: str) -> str:
-        """Suppress text when all segments indicate no speech."""
+        """Reject uncertain or unverifiable transcriptions."""
+
         if not text:
-            return text
+            return ""
 
         segments = result.get("segments")
 
         if not isinstance(segments, list) or not segments:
-            return text
-
-        probabilities = []
+            return ""
 
         for segment in segments:
+
             if not isinstance(segment, dict):
-                return text
+                return ""
 
             probability = segment.get("no_speech_prob")
+            avg_logprob = segment.get("avg_logprob")
 
+            # Reject missing or invalid speech probability.
             if type(probability) not in (int, float):
-                return text
+                return ""
 
             if not math.isfinite(probability):
-                return text
+                return ""
 
             if not 0.0 <= probability <= 1.0:
-                return text
+                return ""
 
-            probabilities.append(probability)
+            # Reject missing or invalid confidence metadata.
+            if type(avg_logprob) not in (int, float):
+                return ""
 
-        if all(
-            probability >= SpeechRecognizer.NO_SPEECH_PROBABILITY_THRESHOLD
-            for probability in probabilities
-        ):
-            return ""
+            if not math.isfinite(avg_logprob):
+                return ""
+
+            # Reject probable silence or background noise.
+            if (
+                probability
+                >= SpeechRecognizer.NO_SPEECH_PROBABILITY_THRESHOLD
+            ):
+                return ""
+
+            # Reject low-confidence transcription.
+            if avg_logprob < SpeechRecognizer.MIN_AVG_LOGPROB:
+                return ""
 
         return text

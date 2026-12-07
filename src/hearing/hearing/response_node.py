@@ -76,6 +76,7 @@ class ResponseNode(Node):
         self._pending_motion = None
         self._motion_started = None
         self._motion_sent = False
+        self._motion_feedback_sent = False
         self._controller_state = ""
         self._controller_seen = None
 
@@ -215,6 +216,8 @@ class ResponseNode(Node):
                 self._pending_motion = command
                 self._motion_started = monotonic()
                 self._motion_sent = False
+                self._motion_feedback_sent = False
+                self._publish_event("motion_requested")
                 return
 
         self._started = monotonic()
@@ -284,7 +287,7 @@ class ResponseNode(Node):
         return (
             self._controller_seen is not None
             and monotonic() - self._controller_seen <= 0.5
-            and self._controller_state == "THINKING"
+            and self._controller_state == "MOVING"
         )
 
     def _send_motion(self, command):
@@ -293,23 +296,45 @@ class ResponseNode(Node):
         self._motion_publisher.publish(message)
 
     def _clear_motion(self):
+        """Reset the current motion request."""
         self._pending_motion = None
         self._motion_started = None
         self._motion_sent = False
+        self._motion_feedback_sent = False
 
-    def _finish_motion(self, text):
-        self._clear_motion()
-
-        if not self._controller_allows_motion():
-            self._publish_event("response_failed")
+    def _publish_motion_feedback(self, text):
+        """Request speech once per motion command."""
+        if self._motion_feedback_sent:
             return
+
+        self._motion_feedback_sent = True
 
         message = String()
         message.data = text
         self._response_publisher.publish(message)
-        self._publish_event("response_completed")
+
+        self.get_logger().info(
+            f"Motion voice feedback: {text}"
+        )
+
+    def _finish_motion(self):
+        """Report motion completion independently of speech."""
+        self._clear_motion()
+        self._publish_event("motion_completed")
+
+    def _fail_motion(self, reason):
+        """Stop motion and report a safety failure."""
+        self._send_motion("STOP")
+        self._clear_motion()
+
+        self.get_logger().error(
+            f"Motion failed: {reason}"
+        )
+
+        self._publish_event("motion_failed")
 
     def _update_motion(self):
+        """Coordinate bounded motion with the Controller."""
         if self._pending_motion is None:
             return
 
@@ -319,20 +344,17 @@ class ResponseNode(Node):
         elapsed = monotonic() - self._motion_started
 
         if elapsed >= self.config["motion_timeout"]:
-            self._send_motion("STOP")
-            self._finish_motion(
-                "Motion test timed out."
-            )
+            self._fail_motion("Motion timeout")
             return
 
         if self._motion_sent:
             if not self._controller_allows_motion():
-                self._send_motion("STOP")
-                self._clear_motion()
-                self._publish_event("response_failed")
+                self._fail_motion(
+                    "Controller authorization lost"
+                )
             return
 
-        # Wait for the Controller to enter THINKING.
+        # Wait for the Controller to authorize MOVING.
         if not self._controller_allows_motion():
             return
 
@@ -343,6 +365,7 @@ class ResponseNode(Node):
         self._send_motion(self._pending_motion)
 
     def _motion_result_callback(self, message):
+        """Handle motion start and completion events."""
         if self._pending_motion is None:
             return
 
@@ -352,27 +375,51 @@ class ResponseNode(Node):
         result = message.data
         command = self._pending_motion
 
-        if result == f"COMPLETED:{command}":
-            self._finish_motion(
-                f"{command.capitalize()} motion test completed."
+        if not self._controller_allows_motion():
+            self._fail_motion(
+                "Controller authorization lost"
             )
+            return
+
+        if result == f"STARTED:{command}":
+            feedback = {
+                "FORWARD": "Forward motion test started.",
+                "BACKWARD": "Backward motion test started.",
+                "LEFT": "Left turn test started.",
+                "RIGHT": "Right turn test started.",
+            }
+
+            if command in feedback:
+                self._publish_motion_feedback(
+                    feedback[command]
+                )
+
+        elif result == f"COMPLETED:{command}":
+            # Fallback if the STARTED event was not received.
+            if not self._motion_feedback_sent:
+                self._publish_motion_feedback(
+                    f"{command.capitalize()} motion test completed."
+                )
+
+            self._finish_motion()
 
         elif result == "STOPPED":
             if command == "STOP":
-                self._finish_motion("Motion test stopped.")
+                self._publish_motion_feedback(
+                    "Stopped."
+                )
+                self._finish_motion()
             else:
-                self._finish_motion("Motion test interrupted.")
+                self._fail_motion(
+                    "Motion interrupted"
+                )
 
-        elif result == "MOTION_ABORTED":
-            self._finish_motion(
-                "Motion test aborted by safety checks."
-            )
-
-        elif result == "MOTION_DISABLED":
-            self._finish_motion("Motion control is disabled.")
-
-        elif result == "INVALID_COMMAND":
-            self._finish_motion("Invalid motion command.")
+        elif result in (
+            "MOTION_ABORTED",
+            "MOTION_DISABLED",
+            "INVALID_COMMAND",
+        ):
+            self._fail_motion(result)
 
     def _collect_result(self):
         """Collect completed work on the ROS executor thread."""
