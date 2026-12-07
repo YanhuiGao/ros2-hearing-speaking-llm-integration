@@ -2,11 +2,17 @@
 
 import requests
 
-from .base import BaseProvider, SYSTEM_PROMPT
+from .base import (
+    BaseProvider,
+    SYSTEM_PROMPT,
+    SEMANTIC_INTENT_PROMPT,
+)
 
 
 class OllamaProvider(BaseProvider):
     """Generate responses using the local Ollama API."""
+
+    supports_semantic_intent = True
 
     def __init__(
         self,
@@ -29,12 +35,44 @@ class OllamaProvider(BaseProvider):
         }
 
     def generate_response(self, text: str) -> str:
+        """Generate an ordinary spoken response."""
+
+        return self._chat(
+            text=text,
+            system_prompt=SYSTEM_PROMPT,
+        )
+
+    def generate_intent(self, text: str) -> str:
+        """Generate a structured semantic intent."""
+
+        return self._chat(
+            text=text,
+            system_prompt=SEMANTIC_INTENT_PROMPT,
+            semantic_mode=True,
+        )
+
+    def _chat(
+        self,
+        text: str,
+        system_prompt: str,
+        semantic_mode: bool = False,
+    ) -> str:
+        """Execute a shared Ollama API request."""
+
+        options = dict(self.options)
+
+        if semantic_mode:
+            options["temperature"] = 0.0
+            options["num_predict"] = max(
+                options["num_predict"], 256
+            )
+
         payload = {
             "model": self.model,
             "messages": [
                 {
                     "role": "system",
-                    "content": SYSTEM_PROMPT,
+                    "content": system_prompt,
                 },
                 {
                     "role": "user",
@@ -42,8 +80,11 @@ class OllamaProvider(BaseProvider):
                 },
             ],
             "stream": False,
-            "options": self.options,
+            "options": options,
         }
+
+        if semantic_mode:
+            payload["format"] = "json"
 
         response = requests.post(
             self.url,

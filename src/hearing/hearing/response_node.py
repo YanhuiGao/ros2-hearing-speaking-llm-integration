@@ -2,6 +2,7 @@
 
 from concurrent.futures import ThreadPoolExecutor
 import signal
+import re
 from time import monotonic
 
 import rclpy
@@ -18,6 +19,12 @@ from rcl_interfaces.msg import ParameterDescriptor
 from std_msgs.msg import Bool, String
 
 from .providers import create_provider
+from .semantic_intent import (
+    MOTION_COMMANDS,
+    detect_safety_stop,
+    parse_intent,
+    clarification_intent,
+)
 
 
 class ResponseNode(Node):
@@ -73,10 +80,13 @@ class ResponseNode(Node):
         self._future = None
         self._started = None
         self._shutting_down = False
+        self._semantic_mode = False
+        self._semantic_input = ""
         self._pending_motion = None
         self._motion_started = None
         self._motion_sent = False
         self._motion_feedback_sent = False
+        self._safety_stop = False
         self._controller_state = ""
         self._controller_seen = None
 
@@ -210,15 +220,38 @@ class ResponseNode(Node):
             self.get_logger().info(f"User: {text!r}")
 
         if self.config["enable_motion"]:
+            safety_intent = detect_safety_stop(text)
+
+            if safety_intent is not None:
+                self.get_logger().warning(
+                    "Safety concern reported by user"
+                )
+                self._request_motion(
+                    "STOP",
+                    safety_stop=True,
+                )
+                return
+
             command = self._parse_motion(text)
 
             if command is not None:
-                self._pending_motion = command
-                self._motion_started = monotonic()
-                self._motion_sent = False
-                self._motion_feedback_sent = False
-                self._publish_event("motion_requested")
+                self._request_motion(command)
                 return
+
+        self._semantic_mode = (
+            self.config["enable_motion"]
+            and self.provider.supports_semantic_intent
+        )
+
+        self._semantic_input = (
+            text if self._semantic_mode else ""
+        )
+
+        provider_method = (
+            self.provider.generate_intent
+            if self._semantic_mode
+            else self.provider.generate_response
+        )
 
         self._started = monotonic()
 
@@ -228,7 +261,7 @@ class ResponseNode(Node):
 
         try:
             self._future = self._worker.submit(
-                self.provider.generate_response,
+                provider_method,
                 text,
             )
 
@@ -240,6 +273,33 @@ class ResponseNode(Node):
 
             self._started = None
             self._publish_event("response_failed")
+
+    def _request_motion(
+        self,
+        command,
+        safety_stop=False,
+    ):
+        """Request bounded motion through the Controller."""
+
+        if not self.config["enable_motion"]:
+            raise ValueError("Motion is disabled")
+
+        if command not in MOTION_COMMANDS:
+            raise ValueError("Unsupported motion command")
+
+        if safety_stop and command != "STOP":
+            raise ValueError("Safety request requires STOP")
+
+        if self._pending_motion is not None:
+            raise RuntimeError("Motion request already pending")
+
+        self._pending_motion = command
+        self._motion_started = monotonic()
+        self._motion_sent = False
+        self._motion_feedback_sent = False
+        self._safety_stop = safety_stop
+
+        self._publish_event("motion_requested")
 
     @staticmethod
     def _parse_motion(text):
@@ -301,6 +361,7 @@ class ResponseNode(Node):
         self._motion_started = None
         self._motion_sent = False
         self._motion_feedback_sent = False
+        self._safety_stop = False
 
     def _publish_motion_feedback(self, text):
         """Request speech once per motion command."""
@@ -405,9 +466,13 @@ class ResponseNode(Node):
 
         elif result == "STOPPED":
             if command == "STOP":
-                self._publish_motion_feedback(
-                    "Stopped."
+                feedback = (
+                    "Stop! Safety concern reported."
+                    if self._safety_stop
+                    else "Stopped."
                 )
+
+                self._publish_motion_feedback(feedback)
                 self._finish_motion()
             else:
                 self._fail_motion(
@@ -420,6 +485,98 @@ class ResponseNode(Node):
             "INVALID_COMMAND",
         ):
             self._fail_motion(result)
+
+
+    @staticmethod
+    def _authorize_semantic_motion(text, command):
+        """Authorize only clear, bounded movement requests."""
+
+        text = text.lower().replace("\u2019", "'")
+        text = " ".join(text.split())
+        text = text.rstrip(".!?")
+
+        # STOP is always the conservative motion choice.
+        if command == "STOP":
+            return True
+
+        # Require a direct request, not a description.
+        prefix = (
+            r"(?:(?:please|robot)\s+)*"
+            r"(?:(?:could|can|would|will) you\s+)?"
+            r"(?:please\s+)?"
+        )
+
+        patterns = {
+            "FORWARD": (
+                r"(?:move|go|drive) "
+                r"(?:forward|straight|closer)"
+            ),
+            "BACKWARD": (
+                r"(?:move|go|drive) "
+                r"(?:backward|backwards|back|away)"
+                r"|back up|reverse"
+            ),
+            "LEFT": (
+                r"(?:turn|rotate) "
+                r"(?:to the )?left"
+            ),
+            "RIGHT": (
+                r"(?:turn|rotate) "
+                r"(?:to the )?right"
+            ),
+        }
+
+        pattern = patterns.get(command)
+
+        if pattern is None:
+            return False
+
+        suffix = r"(?: a little| a bit)?(?: please)?"
+
+        return re.fullmatch(
+            prefix + "(?:" + pattern + ")" + suffix,
+            text,
+        ) is not None
+
+    def _route_semantic_result(self, raw):
+        """Validate and route a completed semantic response."""
+
+        try:
+            intent = parse_intent(raw)
+
+        except (ValueError, TypeError):
+            self.get_logger().warning(
+                "Invalid semantic output; requesting clarification"
+            )
+            intent = clarification_intent()
+
+        self.get_logger().info(
+            f"Semantic intent: {intent.intent}, "
+            f"command={intent.command}"
+        )
+
+        if intent.intent == "SAFETY_STOP":
+            self._request_motion(
+                "STOP",
+                safety_stop=True,
+            )
+            return None
+
+        if intent.intent == "MOTION":
+            if self._authorize_semantic_motion(
+                self._semantic_input,
+                intent.command,
+            ):
+                self._request_motion(intent.command)
+                return None
+
+            self.get_logger().warning(
+                "Semantic movement not authorized"
+            )
+
+            return clarification_intent().response
+
+        return intent.response
 
     def _collect_result(self):
         """Collect completed work on the ROS executor thread."""
@@ -440,6 +597,13 @@ class ResponseNode(Node):
 
         try:
             text = future.result().strip()
+
+            if self._semantic_mode:
+                text = self._route_semantic_result(text)
+
+                if text is None:
+                    status = "MOTION_REQUESTED"
+                    return
 
             if not text:
                 raise ValueError("Empty provider response")
@@ -492,6 +656,8 @@ class ResponseNode(Node):
                 )
 
             self._started = None
+            self._semantic_mode = False
+            self._semantic_input = ""
 
     def destroy_node(self):
         """Wait for active response generation during shutdown."""
