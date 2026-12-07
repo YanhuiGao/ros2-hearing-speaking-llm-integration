@@ -8,6 +8,7 @@
   <license>LicenseRef-Undetermined</license>
 
   <depend>rclpy</depend>
+  <depend>rcl_interfaces</depend>
   <depend>std_msgs</depend>
   <depend>hearing_interfaces</depend>
 
