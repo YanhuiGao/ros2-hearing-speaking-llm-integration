@@ -27,6 +27,7 @@ setup(
             'recording_publisher = hearing.recording_publisher:main',
             'words_publisher = hearing.words_publisher:main',
             'response_node = hearing.response_node:main',
+            'conversation_controller = hearing.conversation_controller:main',
         ],
     },
 )

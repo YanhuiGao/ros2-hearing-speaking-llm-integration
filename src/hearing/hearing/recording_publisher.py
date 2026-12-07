@@ -131,6 +131,13 @@ class RecordingPublisher(Node):
             readiness_qos,
         )
 
+        # Publish recording lifecycle events.
+        self.turn_result_publisher = self.create_publisher(
+            String,
+            "status/turn_result",
+            data_qos,
+        )
+
         # Create the manual recording trigger service.
         self.record_service = self.create_service(
             Trigger,
@@ -373,6 +380,8 @@ class RecordingPublisher(Node):
                     )
 
         except HearingError as error:
+            self.publish_turn_result("recording_failed")
+
             self.get_logger().error(
                 f"Recording error [{error.code}]: "
                 f"{error.message}"
@@ -386,6 +395,8 @@ class RecordingPublisher(Node):
                     self.publish_readiness()
 
         except Exception as error:
+            self.publish_turn_result("recording_failed")
+
             # Unexpected failures may leave resource ownership uncertain.
             self._resource_safe = False
             self._ready = False
@@ -401,6 +412,16 @@ class RecordingPublisher(Node):
             self._recording_future = None
             self._recording_started_at = None
             self._busy = False
+
+    def publish_turn_result(self, event: str):
+        """Publish a recording lifecycle event."""
+
+        if self._shutting_down:
+            return
+
+        message = String()
+        message.data = event
+        self.turn_result_publisher.publish(message)
 
     def publish_recording(self, info: WavInfo):
         """Publish the absolute path of a validated recording."""

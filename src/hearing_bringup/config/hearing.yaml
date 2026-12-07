@@ -1,167 +1,111 @@
-# Centralized configuration for the hearing application.
-# Parameters are organized by fully qualified ROS 2 node names.
-
-# ============================================================
-# Recording Publisher
-# ============================================================
-
 /hearing/recording_publisher:
   ros__parameters:
-
-    # Audio capture
-    audio_backend: "alsa"
-    audio_device: "plughw:CARD=PCH,DEV=0"
+    audio_backend: alsa
+    audio_device: plughw:CARD=PCH,DEV=0
     sample_rate: 16000
     channels: 1
     recording_duration: 8.0
     timeout_margin: 5.0
     duration_tolerance: 0.1
-
-    # Recording file management
-    recording_directory: "~/.local/state/ros2_hearing/recordings"
+    recording_directory: ~/.local/state/ros2_hearing/recordings
     retain_audio: false
-
-    # ROS communication
-    recording_topic: "recording"
-    trigger_service: "record_once"
-
-    # Conversation control
-    conversation_mode: "manual"
+    recording_topic: recording
+    trigger_service: record_once
+    conversation_mode: manual
     cooldown_duration: 0.5
     heartbeat_interval: 1.0
     heartbeat_timeout: 3.0
     startup_timeout: 60.0
-
-    # Stage watchdogs
     stt_stage_timeout: 30.0
     response_stage_timeout: 150.0
     speaking_stage_timeout: 120.0
     turn_timeout: 330.0
-
-    # Observability
     enable_metrics: true
     log_transcription: false
-
-
-# ============================================================
-# Words Publisher
-# ============================================================
-
 /hearing/words_publisher:
   ros__parameters:
-
-    # Whisper model configuration
-    model_name: "base.en"
-    device: "cpu"
+    model_name: base.en
+    device: cpu
     cpu_threads: 2
-    model_cache_directory: "~/.cache/whisper"
-
-    # Speech recognition
-    stt_language: "en"
+    model_cache_directory: ~/.cache/whisper
+    stt_language: en
     fp16: false
     temperature: 0.0
-
-    # Expected audio format
     sample_rate: 16000
     channels: 1
-
-    # ROS communication
-    recording_topic: "recording"
-    words_topic: "words"
+    recording_topic: recording
+    words_topic: words
     heartbeat_interval: 1.0
-
-    # Observability
     log_transcription: false
     enable_metrics: true
-
-
-# ============================================================
-# Speak Client
-# ============================================================
-
 /hearing/speak_client:
   ros__parameters:
-
-    # ROS communication
-    input_topic: "words"
-    service_name: "speak"
-
-    # Core echo behavior
+    input_topic: words
+    service_name: speak
     echo_enabled: true
-
-    # Service lifecycle
     service_check_interval: 1.0
     service_request_timeout: 120.0
     heartbeat_interval: 1.0
-
-    # Observability
     log_transcription: false
     enable_metrics: true
-
-
-# ============================================================
-# Speaking Service
-# ============================================================
-
 /hearing/speaking_service:
   ros__parameters:
-
-    # ROS communication
-    service_name: "speak"
-
-    # Text-to-speech configuration
-    tts_language: "en"
-    tts_domain: "com"
+    service_name: speak
+    tts_language: en
+    tts_domain: com
     tts_slow: false
     tts_timeout: 30.0
-
-    # Audio playback
-    audio_backend: "alsa"
-    audio_device: "plughw:CARD=PCH,DEV=0"
+    audio_backend: alsa
+    audio_device: plughw:CARD=PCH,DEV=0
     playback_timeout: 60.0
-
-    # Input validation and resource management
     max_text_length: 1000
     retain_audio: false
     heartbeat_interval: 1.0
-
-    # Observability
     log_text: false
     enable_metrics: true
-
-
-# ============================================================
-# Response Node
-# Reserved for intelligent response profiles.
-# ============================================================
-
 /hearing/response_node:
   ros__parameters:
-
-    # Response provider
-    provider: "echo"
-    input_topic: "words"
-    output_topic: "response"
-
-    # Local Ollama configuration
-    ollama_base_url: "http://localhost:11434"
-    ollama_model: "qwen2.5:0.5b"
+    provider: echo
+    input_topic: words
+    output_topic: response
+    ollama_base_url: http://localhost:11434
+    ollama_model: qwen2.5:0.5b
     ollama_timeout: 120.0
     temperature: 0.2
     num_predict: 128
     num_ctx: 2048
-
-    # Cloud Grok configuration
-    grok_base_url: "https://api.x.ai/v1"
-    grok_model: ""
-    grok_timeout: 60.0
+    groq_base_url: https://api.groq.com/openai/v1
+    groq_model: openai/gpt-oss-20b
+    groq_timeout: 60.0
+    groq_max_tokens: 1024
     connect_timeout: 5.0
-
-    # Input and output validation
     max_input_chars: 2000
     max_response_chars: 500
-
-    # Observability
     heartbeat_interval: 1.0
     log_conversation: false
     enable_metrics: true
+    enable_motion: false
+    motion_timeout: 8.0
+/hearing/conversation_controller:
+  ros__parameters:
+    conversation_mode: manual
+    cooldown_duration: 0.5
+    heartbeat_timeout: 3.0
+    startup_timeout: 60.0
+    recording_stage_timeout: 20.0
+    stt_stage_timeout: 30.0
+    response_stage_timeout: 150.0
+    speaking_stage_timeout: 125.0
+    turn_timeout: 330.0
+    enable_motion: false
+/hearing/voice_motion:
+  ros__parameters:
+    enable_motion: false
+    dry_run: true
+    linear_speed: 0.1
+    angular_speed: 0.5
+    forward_duration: 5.0
+    backward_duration: 3.0
+    turn_duration: 3.14
+    publish_rate: 10.0
+    controller_timeout: 0.5
