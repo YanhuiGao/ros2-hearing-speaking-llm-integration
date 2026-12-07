@@ -26,7 +26,6 @@ setup(
         'console_scripts': [
             'recording_publisher = hearing.recording_publisher:main',
             'words_publisher = hearing.words_publisher:main',
-            'speak_client = hearing.speak_client:main',
             'response_node = hearing.response_node:main',
         ],
     },

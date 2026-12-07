@@ -24,7 +24,8 @@ setup(
     },
     entry_points={
         'console_scripts': [
-            'speak = speaking.speak:main',
+            "speak = speaking.speak:main",
+            "speak_client = speaking.speak_client:main",
         ],
     },
 )

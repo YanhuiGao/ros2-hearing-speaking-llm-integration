@@ -88,7 +88,7 @@ def launch_setup(context):
 
         # Asynchronous speaking service client.
         Node(
-            package="hearing",
+            package="speaking",
             executable="speak_client",
             name="speak_client",
             namespace=namespace,
