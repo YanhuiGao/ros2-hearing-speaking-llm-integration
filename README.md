@@ -1,285 +1,428 @@
-# ROS 2 Hearing, Speaking & LLM Integration
+# ROS 2 Intelligent Voice-Controlled Robot
 
-![ROS 2](https://img.shields.io/badge/ROS_2-Humble-22314E) ![Python](https://img.shields.io/badge/Python-3.10-3776AB) ![Platform](https://img.shields.io/badge/Ubuntu-22.04-E95420) ![Status](https://img.shields.io/badge/Status-In_Development-blue)
+![Project banner](docs/images/project_banner.svg)
 
-A modular voice interaction system for robotics, combining speech recognition, speech synthesis and planned hybrid local/cloud large language model integration within ROS 2.
+![ROS 2](https://img.shields.io/badge/ROS_2-Humble-22314E) ![Python](https://img.shields.io/badge/Python-3.10-3776AB) ![Whisper](https://img.shields.io/badge/STT-Whisper-0891B2) ![LLM](https://img.shields.io/badge/LLM-Ollama%20%7C%20Groq-6366F1) ![Motion](https://img.shields.io/badge/Motion-Dry_Run-0D9488)
 
-The project extends an existing vision-based gesture control platform toward multimodal human–robot interaction. Its engineering focus is reproducible development, modular interfaces, measurable performance and preservation of existing robot capabilities.
+**AI-powered speech interaction, hybrid local–cloud LLM integration, and safety-aware semantic motion control within ROS 2.**
 
-The planned hybrid LLM architecture combines locally hosted Ollama on Ubuntu with the cloud-based Grok API through a unified response interface. This design reduces deployment complexity and avoids requiring a separate LLM host.
+This project extends a vision-based gesture-control platform toward multimodal human–robot interaction. The voice application is independently deployable and combines adaptive audio capture, local speech recognition, configurable AI reasoning, spoken feedback and bounded motion commands. Simultaneous vision and voice fusion is not implemented.
 
-## Development Status
+## Key Features
 
-**Current milestone: asynchronous audio recording and local speech recognition implemented and validated in ROS 2; speech synthesis and conversational integration pending.**
+- Adaptive speech acquisition using WebRTC VAD and RMS filtering.
+- Local Whisper speech recognition with cached CPU inference and conservative confidence filtering.
+- Interchangeable Echo, Ollama and Groq response providers.
+- Hybrid semantic routing with deterministic safety rules, direct commands and structured LLM intent classification.
+- Concurrent motion execution and spoken feedback with independent completion tracking.
+- Event-driven ROS 2 orchestration, readiness heartbeats and watchdogs.
+- Unified launch interface for voice-only and dry-run motion demonstrations.
 
-| Capability | Status |
-| --- | --- |
-| ALSA audio recording | Implemented and validated in ROS 2 (3/3 real recording cycles) |
-| Whisper speech recognition | Implemented and validated in ROS 2 (6/6 real-time recording-to-STT cycles) |
-| gTTS synthesis and audio playback | Validated in standalone tests |
-| End-to-end standalone echo pipeline | Validated |
-| ROS 2 runtime, messaging and isolated builds | Validated using test nodes |
-| Existing gesture component regression | Validated with limitations |
-| Architecture & interface design | Completed at design level; implementation validation pending |
-| ROS 2 package infrastructure | Built and validated; recording and speech recognition implemented |
-| Custom Speak service interface | Generated and type support validated |
-| RecordingPublisher | Implemented and validated |
-| WordsPublisher | Implemented and validated |
-| Remaining response and speaking node behavior | Planned |
-| Local Ollama runtime on Ubuntu | Standalone operation reported by developer |
-| Local Ollama ROS 2 integration | Planned |
-| Grok API integration | Planned |
-| Half-duplex conversation coordination | Planned |
-| Physical robot voice interaction | Not yet validated |
+## Quick Start & Demo Commands
+
+Complete the [Setup Guide](docs/setup-guide.md) first. In **every new terminal**, run:
+
+```bash
+source /opt/ros/humble/setup.bash
+source ~/ros2_hearing_venv/bin/activate
+source ~/ros2_builds/hearing/install/setup.bash
+cd ~/ros2_ws
+```
+
+Start only one application instance at a time. Stop with Ctrl+C before switching modes.
+
+| Demo | AI provider | Motion output |
+|---|---|---|
+| Core Echo | None | Disabled |
+| Continuous Echo | Echo | Disabled |
+| Local AI | Ollama | Disabled |
+| Cloud AI | Groq | Disabled |
+| Basic Motion | Echo | Dry run |
+| Local AI Motion | Ollama | Dry run |
+| Cloud AI Motion | Groq | Dry run |
+
+### 1. Core Echo — assignment baseline
+
+```bash
+ros2 launch hearing_bringup core_echo.launch.py
+```
+
+In a second sourced terminal, trigger recording:
+
+```bash
+ros2 service call /hearing/record_once std_srvs/srv/Trigger '{}'
+```
+
+### 2. Continuous Echo
+
+```bash
+ros2 launch hearing_bringup hearing.launch.py
+```
+
+### 3. Local AI — Ollama
+
+Ensure Ollama is running and `ollama pull qwen2.5:0.5b` has completed.
+
+```bash
+ros2 launch hearing_bringup hearing.launch.py llm:=ollama
+```
+
+### 4. Cloud AI — Groq
+
+In the launch terminal, enter your API key without displaying it:
+
+```bash
+read -rsp "Groq API Key: " GROQ_API_KEY
+export GROQ_API_KEY
+echo
+```
+
+```bash
+ros2 launch hearing_bringup hearing.launch.py llm:=groq
+```
+
+### 5. Basic voice motion
+
+```bash
+ros2 launch hearing_bringup hearing.launch.py mode:=sim llm:=echo
+```
+
+### 6. Local AI motion
+
+```bash
+ros2 launch hearing_bringup hearing.launch.py mode:=sim llm:=ollama
+```
+
+### 7. Intelligent AI motion — advanced demo
+
+Set the Groq key as in Demo 4, then run:
+
+```bash
+ros2 launch hearing_bringup hearing.launch.py mode:=sim llm:=groq
+```
+
+Terminal 2 — monitor velocity:
+
+```bash
+ros2 topic echo /cmd_vel_test
+```
+
+Terminal 3 — monitor conversation state:
+
+```bash
+ros2 topic echo /hearing/status/conversation_state
+```
+
+Speak when LISTENING. Wait for the response and completion before the next turn.
+
+### Robot vs. simulation
+
+| Target | Current support | Output |
+|---|---|---|
+| Voice-only | Implemented | Audio only |
+| `mode:=sim` | Implemented dry run | `/cmd_vel_test` |
+| Gazebo simulation | Not integrated | No supported launch command |
+| Physical Create 3 | Not enabled | No supported launch command |
+
+> [!WARNING]
+> Keep physical robots and motion bridges disconnected. The sim argument does not start Gazebo. Dry-run output is not a physical safety guarantee.
+
+### Optional launch arguments
+
+| Argument | Default | Options / purpose |
+| --- | --- | --- |
+| `mode` | `voice` | voice, sim |
+| `llm` | `echo` | echo, ollama, groq |
+| `conversation` | `continuous` | manual, continuous |
+| `recording` | `vad` | fixed, vad |
+| `duration` | `8.0` | Fixed or maximum capture duration in seconds |
+| `ollama_model` | `qwen2.5:0.5b` | Installed model |
+| `ollama_base_url` | `http://localhost:11434` | API endpoint |
+| `groq_model` | `openai/gpt-oss-20b` | Available Groq model |
+
+```bash
+ros2 launch hearing_bringup hearing.launch.py --show-args
+```
+
+In manual mode, trigger a turn from another sourced terminal:
+
+```bash
+ros2 service call /hearing/record_once std_srvs/srv/Trigger '{}'
+```
+
+For dry-run motion, observe output with `ros2 topic echo /cmd_vel_test`. Stop the application with Ctrl+C.
 
 ## System Architecture
 
-The following diagram represents the **target architecture**, not a deployed ROS 2 application.
+### Extended application
 
 ```mermaid
 flowchart TD
-    A[Microphone] --> R[Recording Publisher]
-    R -->|recording| W[Words Publisher - Whisper]
-    W -->|words - Core Echo| C[Speak Client]
-    W -->|words - Unified profiles| L[Response Node]
-    L --> P[Selected Provider]
-    P --> E[Echo]
-    P --> O[Local Ollama]
-    P --> G[Cloud Grok API]
-    E --> T[Response text]
-    O --> T
-    G --> T
-    T -->|response| C
-    C -->|Async service request| S[Speaking Service]
-    S --> B[gTTS and Audio Playback]
-    B --> Z[Speaker]
-    S -. Service result .-> C
-    C -. Turn completion .-> R
-    R -. Hosts .-> K[Conversation Controller]
+    subgraph H[Package: hearing]
+        R[recording_publisher]
+        W[words_publisher]
+        A[response_node]
+        C[conversation_controller]
+        M[voice_motion - optional]
+        R -->|/hearing/recording| W
+        W -->|/hearing/words| A
+        A -->|/hearing/motion_command| M
+        M -->|/hearing/motion_result| A
+        C -.->|record_once_internal service| R
+        C -.->|controller heartbeat| A
+        C -.->|controller heartbeat| M
+    end
+    subgraph S[Package: speaking]
+        SC[speak_client]
+        SS[speaking_service]
+        SC -->|/hearing/speak service| SS
+    end
+    MIC[Microphone] --> R
+    A -->|/hearing/response| SC
+    SS --> SP[Speaker]
+    M --> V[/cmd_vel_test/]
+    P[Echo / Ollama / Groq] <--> A
+    I[hearing_interfaces: Speak.srv] -.- SC
+    B[hearing_bringup: launch and YAML] -.- C
 ```
 
-### Package Architecture
+Solid arrows show primary data flow and service calls; dashed lines show coordination or dependencies. Secondary readiness and lifecycle events are listed below rather than drawn. Voice mode runs six nodes; dry-run motion adds a seventh.
 
-| Package | Build type | Responsibility |
-| --- | --- | --- |
-| `hearing_interfaces` | ament_cmake | Shared ROS 2 messages and services |
-| `hearing` | ament_python | Recording, transcription, response generation and conversation coordination |
-| `speaking` | ament_python | Speech synthesis, playback and resource cleanup |
-| `hearing_bringup` | ament_python | Launch profiles, configuration and deployment |
+### Core Echo — four-node pipeline
 
-The initial Core Echo profile uses four nodes and a manually triggered single turn. Unified Echo and local Ollama add a response node, correlated interfaces and half-duplex conversation coordination. Cloud Grok integration and performance optimization follow. The controller is hosted by the recording publisher rather than a separate node.
+```mermaid
+flowchart LR
+    subgraph H[hearing]
+        R[recording_publisher] -->|/hearing/recording| W[words_publisher]
+    end
+    subgraph S[speaking]
+        C[speak_client] -->|/hearing/speak service| P[speaking_service]
+    end
+    W -->|/hearing/words| C
+    I[hearing_interfaces: Speak.srv] -.- C
+```
 
-The planned controller prevents overlapping recording and playback, blocks new turns after uncertain completion, and uses explicit readiness and completion signals. Raw transcription remains separate from any future text correction. Existing gesture packages and build artifacts are preserved.
+## ROS 2 Packages & Nodes
 
-See the [Application Architecture](docs/hearing-architecture.md) and [ROS 2 Interface Specification](docs/hearing-interfaces.md) for the design baseline and open implementation gates.
+| Package | Node or component | Responsibility |
+|---|---|---|
+| hearing | recording_publisher | ALSA capture and VAD |
+| hearing | words_publisher | Whisper transcription |
+| hearing | response_node | AI response and semantic routing |
+| hearing | conversation_controller | Turn coordination and readiness |
+| hearing | voice_motion | Bounded dry-run velocity |
+| speaking | speak_client | Asynchronous speech service client |
+| speaking | speaking_service | gTTS and audio playback; executable `speak` |
+| hearing_interfaces | Speak.srv | Custom service interface |
+| hearing_bringup | Launch and YAML | Application configuration |
 
-## Interaction Modes
+## ROS 2 Topics & Services
 
-| Mode | Purpose | Status |
-| --- | --- | --- |
-| Core Echo | Repeat recognized speech without an LLM | Standalone baseline validated; ROS 2 launch skeleton available |
-| Unified Echo | Validate the shared response provider architecture | Planned |
-| Local Ollama | Run LLM inference locally on the Ubuntu host | Standalone operation reported by developer; ROS 2 integration planned |
-| Grok API | Use a cloud-based LLM provider | Planned |
+| Topic | Publisher | Subscriber | Type |
+|---|---|---|---|
+| `/hearing/recording` | recording_publisher | words_publisher, conversation_controller | String |
+| `/hearing/words` | words_publisher | response_node (extended), speak_client (Core Echo) | String |
+| `/hearing/response` | response_node | speak_client | String |
+| `/hearing/motion_command` | response_node | voice_motion | String |
+| `/hearing/motion_result` | voice_motion | response_node | String |
+| `/hearing/status/turn_result` | Pipeline nodes | conversation_controller | String |
+| `/hearing/status/controller_heartbeat` | conversation_controller | response_node, voice_motion | String |
+| `/hearing/status/conversation_state` | conversation_controller | External monitoring | String |
+| `/hearing/status/<component>_ready` | Individual components | conversation_controller | Bool |
+| `/cmd_vel_test` | voice_motion | External monitoring | Twist |
 
-The hybrid architecture supports local inference for reduced network dependency and local LLM data processing, while cloud inference provides access to additional model capabilities without requiring local LLM computing resources.
+String and Bool are `std_msgs/msg` types; Twist is `geometry_msgs/msg/Twist`. Controller connections apply to the extended application only. Readiness uses reliable transient-local QoS.
 
-Local LLM inference does not make the entire pipeline offline: the current gTTS implementation requires internet access.
+| Service | Client | Server | Type |
+|---|---|---|---|
+| `/hearing/speak` | speak_client | speaking_service | hearing_interfaces/srv/Speak |
+| `/hearing/record_once` | External caller | conversation_controller or Core Echo recording_publisher | std_srvs/srv/Trigger |
+| `/hearing/record_once_internal` | conversation_controller | recording_publisher | std_srvs/srv/Trigger |
 
-## Technology Stack
+## AI Integration & Voice Commands
 
-| Layer | Technology |
+| Provider | Model | Execution |
+|---|---|---|
+| Echo | None | Deterministic repetition |
+| Ollama | qwen2.5:0.5b | Local inference |
+| Groq | openai/gpt-oss-20b | Cloud inference |
+
+In motion mode, safety rules take priority over direct commands and structured LLM intent. Non-STOP semantic movement must pass deterministic authorization. Invalid or ambiguous intent does not authorize movement.
+
+| Example speech | Intended behavior |
+|---|---|
+| Move forward / Move backward | FORWARD / BACKWARD |
+| Turn left / Turn right | LEFT / RIGHT |
+| Stop | STOP |
+| Could you move closer? | Authorized forward motion |
+| How do you turn left? | Answer without movement |
+| There is a rock ahead. | STOP and spoken safety feedback |
+| Move over there. | Clarification without movement |
+| What is artificial intelligence? | Spoken answer |
+
+Semantic examples are intended behavior, not guaranteed model results. Motion feedback is based on execution status, not LLM claims. Local inference does not make the whole application offline: gTTS requires internet access.
+
+## Motion Control and Safety
+
+| Mechanism | Implementation |
 | --- | --- |
-| Robotics middleware | ROS 2 Humble, rclpy, Colcon |
-| Runtime | Ubuntu 22.04, Python 3.10, virtual environments |
-| Audio capture | ALSA, arecord; optional future PyAudio backend |
-| Speech recognition | OpenAI Whisper base.en, CPU-only PyTorch |
-| Speech synthesis | gTTS, mpg123 |
-| HTTP integration | Requests |
-| Planned LLM providers | Local Ollama (Ubuntu), cloud Grok API |
-| Development | Git, GitHub, VS Code Remote SSH |
-| Existing gesture platform | MediaPipe, OpenCV |
+| Default motion | Disabled in voice mode |
+| Dry run | Forced by unified launch entry |
+| Command allowlist | FORWARD, BACKWARD, LEFT, RIGHT, STOP |
+| Motion authorization | Fresh MOVING heartbeat required for nonzero velocity |
+| Heartbeat timeout | 0.5 s |
+| Velocity publication | 10 Hz |
+| Linear / angular speed | 0.10 m/s / 0.50 rad/s |
+| Forward / backward / turn duration | 5 s / 3 s / 3.14 s |
+| Motion request timeout | 8 s |
+| MOVING stage timeout | 135 s, including spoken feedback |
 
-## Engineering Design
+> [!WARNING]
+> `mode:=sim` publishes dry-run commands to `/cmd_vel_test`; it does not start Gazebo or connect a physical robot. Keep external motion bridges disconnected. Spoken STOP is processed only after speech recognition; the half-duplex pipeline cannot listen during motion or playback. This is not a real-time emergency-stop system or sensor-based obstacle detection.
 
-- **Modular audio pipeline:** separate recording, transcription, response generation, synthesis and playback responsibilities.
-- **ALSA-first recording:** use configurable 16 kHz mono PCM WAV capture after repeated PyAudio overflow failures on the reference hardware.
-- **Model reuse:** load the cached Whisper model once during initialization and reuse it across transcription requests.
-- **Asynchronous transcription:** isolate CPU-intensive inference in a single-worker executor while maintaining ROS 2 responsiveness.
-- **No-speech filtering:** suppress likely non-speech output using Whisper segment-level probability metadata.
-- **STT resource safety:** validate input audio, reject overlapping requests, publish readiness and outcome events, and support cooperative shutdown.
-- **Provider abstraction:** planned unified response interface supporting echo, local Ollama inference and the cloud-based Grok API.
-- **Hybrid LLM architecture:** combine local and cloud inference without requiring a separate LLM host, reducing deployment complexity and cross-machine dependencies.
-- **Configuration and recovery:** planned YAML-driven profiles, bounded workers, asynchronous service clients and fail-closed timeout handling.
-- **Runtime isolation:** separate Python environments and build artifacts for gesture and hearing development.
-- **Traceable decisions:** document alternatives, rationale, validation evidence and unresolved limitations in [Architecture Decision Records](docs/adr/README.md).
+## Performance and Optimization
 
-## Validation & Performance
+![Observed fixed and VAD turn latency](docs/images/latency_comparison.svg)
 
-Reference platform: Intel Core i5-5200U, approximately 8 GiB RAM, CPU-only inference, Ubuntu 22.04 and ROS 2 Humble.
+| Metric | Fixed recording | Adaptive VAD |
+| --- | ---: | ---: |
+| Recording processing | 8.110 s | 2.923 s |
+| STT processing | 1.333 s | 2.114 s |
+| Speaking | 2.555 s | 3.034 s |
+| Total turn | 12.032 s | 8.118 s |
 
-| Validation | Observed result |
-| --- | --- |
-| Local Python dependency pins | 28/28 matched |
-| ALSA recording | 5/5 eight-second recordings |
-| Whisper batch transcription | 5/5 functional completions |
-| Whisper mean inference time | 1.501 s per eight-second recording |
-| Whisper aggregate real-time factor | 0.188 |
-| gTTS batch synthesis and playback | 3/3 completed |
-| Standalone integrated echo pipeline | 3/3 rounds completed |
-| ROS 2 publisher/subscriber test | 5/5 messages received in order |
-| Gesture artifact isolation (runtime probe) | 171/171 file checksums unchanged |
-| Four-package isolated build | 4/4 packages, 13.8 s |
-| Installed modules and executables | 19/19 imports; 5/5 entry points |
-| Gesture artifact isolation (package build) | 178/178 checksums; 271/271 tree entries unchanged |
-| Gesture motion safety tests | 10/10 component-level tests |
-| Recording automated regression | 58/58 installed-package tests passed (1.12 s) |
-| ROS 2 recording integration | 3/3 cycles; mean 8.069 s for 8 s audio |
-| Final gesture artifact isolation | 178/178 checksums; 271/271 tree entries unchanged |
-| Speech recognition automated regression | 155/155 STT-specific tests passed |
-| Combined installed-package regression | 213/213 tests passed (5.30 s) |
-| No-speech filter evaluation | 8/8 speech samples preserved; 4/4 no-speech samples suppressed |
-| STT runtime error handling | 18/18 scenarios passed |
-| STT invalid startup configurations | 8/8 passed |
-| STT lifecycle validation | 4/4 shutdown scenarios passed |
-| Real-time recording-to-STT integration | 6/6 cycles completed |
-| Mean recording-to-STT latency | 9.693 s |
-| Mean STT stage latency | 1.594 s |
-| Integrated error handling and recovery | 5/5 scenarios passed |
-| Final hearing package build | 4/4 packages, 6.19 s (incremental) |
-| Source-to-install module integrity | 22/22 modules matched |
-| Gesture source integrity | 31/31 original files unchanged |
+The observed VAD turn was 32.5% shorter. These are two development runs (M08-A and M08-A+), with different utterances and playback durations, not a controlled benchmark or average improvement. No formal accuracy gain is claimed.
 
-### Standalone Echo Pipeline Timing
-
-| Stage | Mean duration |
-| --- | ---: |
-| Recording | 8.103 s |
-| Speech recognition | 1.543 s |
-| Speech synthesis | 0.621 s |
-| Playback | 4.501 s |
-| Total conversation round | 14.768 s |
-
-Mean response latency from recording completion to player invocation was 2.164 s. Peak process RSS was 715.24 MiB. Results are from three standalone echo rounds, excluding countdowns and inter-round pauses; they are not LLM or production ROS 2 latency measurements.
-
-Functional transcription success does not imply recognition accuracy. One nine-word reference example had three substitutions (33.33% word error rate). Formal accuracy evaluation is deferred.
-
-See the [Environment Validation Report](docs/hearing-environment-validation.md) for standalone test scope and limitations. See the [Package Validation Report](docs/hearing-package-validation.md) for the installed package checks.
-
-## Repository Structure
+## Project Structure
 
 ```text
 .
 ├── README.md
-├── requirements-gesture.txt         # Existing gesture dependencies
-├── requirements-hearing.txt         # Hearing application dependencies
-├── constraints-hearing.txt          # Validated local version pins
+├── requirements-hearing.txt
+├── constraints-hearing.txt
+├── requirements-vad.txt
 ├── docs/
-│   ├── hearing-environment-setup.md
-│   ├── hearing-build-guide.md
-│   ├── hearing-package-validation.md
-│   ├── hearing-recording-implementation.md
-│   ├── hearing-recording-validation.md
-│   ├── hearing-environment-validation.md
-│   ├── hearing-architecture.md
-│   ├── hearing-interfaces.md
-│   ├── hearing-configuration.md
-│   ├── adr/                         # Architecture decisions
-│   └── screenshots/                 # Existing gesture project assets
-├── simulation/                      # Existing simulation assets
+│   ├── images/
+│   ├── architecture.md
+│   ├── setup-guide.md
+│   └── user-guide.md
 └── src/
-    ├── vision/                      # Existing vision package
-    ├── motion/                      # Existing motion package
-    ├── gesture_bringup/             # Existing gesture launch package
-    ├── hearing_interfaces/          # Generated Speak interface
-    ├── hearing/                     # Recording implementation and downstream module skeletons
-    ├── speaking/                    # Speaking module skeletons
-    └── hearing_bringup/             # Launch and YAML resources
+    ├── hearing_interfaces/
+    ├── hearing/
+    │   └── hearing/
+    │       ├── recording_publisher.py
+    │       ├── words_publisher.py
+    │       ├── speech_recognizer.py
+    │       ├── voice_activity_detector.py
+    │       ├── response_node.py
+    │       ├── semantic_intent.py
+    │       ├── conversation_controller.py
+    │       ├── voice_motion.py
+    │       └── providers/
+    ├── speaking/
+    └── hearing_bringup/
+        ├── config/hearing.yaml
+        └── launch/
+            ├── hearing.launch.py
+            ├── conversation.launch.py
+            └── core_echo.launch.py
 ```
 
-The four hearing packages are installed and validated on the reference platform. The recording publisher is functional. The remaining application entry points are implementation-pending placeholders.
+Existing gesture packages and simulation assets are preserved separately. Hearing builds use an independent overlay.
 
-## Getting Started
+## Development Environment
 
-### 1. Prepare the environment
+| Component | Reference environment |
+| --- | --- |
+| OS / middleware | Ubuntu 22.04 / ROS 2 Humble |
+| Python | 3.10.12 |
+| Hardware | Intel Core i5-5200U, approximately 8 GiB RAM, CPU-only |
+| Audio | ALSA, arecord, mpg123 |
+| STT | Whisper base.en, CPU PyTorch |
+| VAD | webrtcvad-wheels 2.0.14 |
+| TTS | gTTS |
+| AI | Ollama, Groq, Requests |
 
-Follow the [Environment Setup Guide](docs/hearing-environment-setup.md) for system dependencies, CPU-only PyTorch, Python constraints, audio configuration and Whisper model setup.
+## Build Instructions
 
-### 2. Activate the hearing runtime
-
-After completing the environment setup:
+Follow the [Setup Guide](docs/setup-guide.md) for dependencies and model installation. In a fresh terminal without the gesture overlay:
 
 ```bash
-source ~/ros2_hearing_venv/bin/activate
 source /opt/ros/humble/setup.bash
-python -c "import rclpy, torch, whisper, gtts, requests; print('Imports OK')"
+source ~/ros2_hearing_venv/bin/activate
+cd ~/ros2_ws
+python /usr/bin/colcon --log-base "$HOME/ros2_builds/hearing/log" build \
+    --base-paths src \
+    --build-base "$HOME/ros2_builds/hearing/build" \
+    --install-base "$HOME/ros2_builds/hearing/install" \
+    --packages-select hearing_interfaces hearing speaking hearing_bringup
+source ~/ros2_builds/hearing/install/setup.bash
 ```
 
-Use a fresh terminal to avoid inheriting an unrelated ROS 2 overlay.
+## Independent ROS 2 Node Execution
 
-### 3. Build and run
+For the assignment, open four terminals and activate the Quick Start environment in each. Run one command per terminal, in the order shown. Do not run the unified launch simultaneously.
 
-Follow the [Build and Runtime Guide](docs/hearing-build-guide.md) to build the four packages and source the independent overlay. Do not build into the original gesture artifact directories. Inspect the installed launch arguments with `ros2 launch hearing_bringup hearing.launch.py --show-args`. Do not start the full application yet: downstream nodes are placeholders. For standalone ROS 2 recording, see the [Recording Implementation Guide](docs/hearing-recording-implementation.md).
+### Terminal 1 — speaking_service
 
-## Technical Documentation
+```bash
+ros2 run speaking speak --ros-args \
+    -r __ns:=/hearing -r __node:=speaking_service \
+    --params-file "$HOME/ros2_ws/src/hearing_bringup/config/hearing.yaml"
+```
 
-| Document | Description |
-| --- | --- |
-| [Environment Setup](docs/hearing-environment-setup.md) | Installation and configuration |
-| [Build and Runtime Guide](docs/hearing-build-guide.md) | Interpreter binding, overlays and isolated builds |
-| [Package Validation](docs/hearing-package-validation.md) | Build, interface, installation and isolation evidence |
-| [Recording Implementation](docs/hearing-recording-implementation.md) | Recording API, lifecycle and usage |
-| [Recording Validation](docs/hearing-recording-validation.md) | Regression, hardware tests and known limitations |
-| [Speech Recognition Implementation](docs/hearing-stt-implementation.md) | Whisper inference, asynchronous execution and lifecycle |
-| [Speech Recognition Validation](docs/hearing-stt-validation.md) | Functional tests, runtime integration and performance evidence |
-| [Environment Validation](docs/hearing-environment-validation.md) | Test evidence, benchmarks and limitations |
-| [Application Architecture](docs/hearing-architecture.md) | Package structure, node responsibilities and lifecycle |
-| [ROS 2 Interface Specification](docs/hearing-interfaces.md) | Topics, services, messages and QoS |
-| [Configuration Reference](docs/hearing-configuration.md) | Launch profiles, parameters and error handling |
-| [Architecture Decision Records](docs/adr/README.md) | ADR-001 through ADR-012; implementation validation tracked separately |
-| [Requirements](requirements-hearing.txt) | Explicit application dependencies |
-| [Constraints](constraints-hearing.txt) | Validated local package versions |
+### Terminal 2 — speak_client
 
-## Development Roadmap
+```bash
+ros2 run speaking speak_client --ros-args \
+    -r __ns:=/hearing -r __node:=speak_client \
+    --params-file "$HOME/ros2_ws/src/hearing_bringup/config/hearing.yaml" \
+    -p input_topic:=words -p echo_enabled:=true
+```
 
-- [x] Establish repository and branch isolation
-- [x] Configure Python and system dependencies
-- [x] Validate standalone audio and speech pipeline
-- [x] Validate ROS 2 runtime and independent build artifacts
-- [x] Confirm reported standalone Ollama operation on Ubuntu
-- [x] Establish architecture, interfaces and configuration design
-- [x] Establish and validate four ROS 2 package skeletons
-- [x] Implement and validate ROS 2 audio recording
-- [x] Implement and validate local Whisper speech recognition
-- [x] Validate recording-to-transcription ROS 2 integration
-- [ ] Implement remaining response and speaking node behavior
-- [ ] Integrate ROS 2 echo interaction
-- [ ] Implement common response provider interface
-- [ ] Integrate local Ollama into the ROS 2 application
-- [ ] Integrate cloud-based Grok API
-- [ ] Implement half-duplex conversation coordination
-- [ ] Compare local and cloud LLM performance
-- [ ] Evaluate accuracy, latency and reliability
-- [ ] Validate robot interaction and prepare demonstrations
+### Terminal 3 — words_publisher
 
-## Known Limitations
+```bash
+ros2 run hearing words_publisher --ros-args \
+    -r __ns:=/hearing -r __node:=words_publisher \
+    --params-file "$HOME/ros2_ws/src/hearing_bringup/config/hearing.yaml"
+```
 
-PyAudio recording overflow remains unresolved; ALSA is the selected baseline. Fresh-machine installation, long-duration reliability, formal speech recognition accuracy and physical robot voice interaction have not yet been validated.
+### Terminal 4 — recording_publisher
 
-Standalone Ollama operation on Ubuntu has been reported by the developer; the exact model and performance remain unverified. However, ROS 2 LLM integration, Grok API operation and resource consumption when running Whisper and Ollama within the same application remain to be evaluated.
+```bash
+ros2 run hearing recording_publisher --ros-args \
+    -r __ns:=/hearing -r __node:=recording_publisher \
+    --params-file "$HOME/ros2_ws/src/hearing_bringup/config/hearing.yaml" \
+    -p conversation_mode:=manual -p trigger_service:=record_once -p recording_mode:=fixed
+```
 
-Existing MediaPipe dependency warnings and the inherited PyGObject/Pycairo warning are documented rather than silently repaired. The current gTTS implementation also requires internet access.
+### Terminal 5 — trigger recording
 
-Recording-local readiness and cooperative shutdown have been validated within tested scenarios. Full conversation readiness, turn authorization, event ordering, downstream resource cleanup and cross-node metrics remain implementation validation gates. Burst request response timeouts and recording ownership limitations are documented in the [Recording Validation Report](docs/hearing-recording-validation.md). The final code provenance audit is pending.
+```bash
+ros2 service call /hearing/record_once std_srvs/srv/Trigger '{}'
+```
 
-Speech recognition currently uses fixed-duration English audio and CPU-based Whisper inference. The no-speech filter has been evaluated on a limited calibration dataset rather than an independent benchmark. Recognition errors and repeated phrases remain possible.
+Speak during recording and listen for the repeated transcription. Stop each node with Ctrl+C when finished.
 
-Active Whisper inference cannot be forcibly cancelled by the current implementation. Streaming transcription, pre-inference voice activity detection, hard inference deadlines, turn identifiers and automatic audio-retention management remain deferred.
+## Limitations and Future Improvements
 
-Recording and transcription concurrency protection currently operate at the component level. Full conversation-level mutual exclusion remains a subsequent integration objective.
+- English CPU-based STT remains sensitive to noise and pronunciation; formal accuracy and long-duration reliability are unmeasured.
+- Conservative VAD and confidence thresholds may suppress genuine quiet speech.
+- The small local model can produce frequent clarification responses; Groq performed better in informal developer observations.
+- LLM motion authorization is intentionally narrow; ambiguous requests do not authorize movement.
+- No streaming recognition, independent emergency-stop listening, sensor obstacle detection or physical motion validation.
+- Turn events have no unique correlation IDs; stale events and late responses remain potential limitations.
+- Automatic audio retention management and clean-machine reproducibility require further verification.
 
-The validation results do not establish production readiness.
+## Documentation
 
-## Related Project
+| Document | Purpose |
+|---|---|
+| [Setup Guide](docs/setup-guide.md) | Installation and configuration |
+| [Architecture](docs/architecture.md) | Technical design and interfaces |
+| [User Guide](docs/user-guide.md) | Operation and demonstration |
 
-[ROS 2 Vision Gesture Robot Control](https://github.com/YanhuiGao/ros2-vision-gesture-robot-control) — the preceding vision and gesture control platform, maintained separately.
+## Project Context & Acknowledgements
+
+Developed for CST8504 robotics coursework at Algonquin College, extending the required hearing and speaking pipeline with adaptive speech processing, hybrid LLM inference and semantic motion. Course templates and third-party implementations served as references. Preserve applicable third-party notices and licenses. The referenced unr_deepspeech BSD-3-Clause notice credits Bryson Lingenfelter, Nate Thom, Sybille Horcholle and Richard Kelley (2018). Package metadata retains `LicenseRef-Undetermined`; no repository-wide license is declared.

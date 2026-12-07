@@ -16,6 +16,10 @@ from launch_ros.parameter_descriptions import ParameterValue
 import os
 
 
+from launch_ros.parameter_descriptions import ParameterValue
+from launch.substitutions import PythonExpression
+
+
 def generate_launch_description():
     """Create the unified conversation launch description."""
 
@@ -59,6 +63,11 @@ def generate_launch_description():
     )
 
     arguments = [
+        DeclareLaunchArgument(
+            "simulation_mode",
+            default_value="false",
+            choices=["true", "false"],
+        ),
         DeclareLaunchArgument(
             "conversation_mode",
             default_value="manual",
@@ -191,6 +200,18 @@ def generate_launch_description():
                 {
                     "enable_motion": motion_enabled_value,
                     "dry_run": dry_run_value,
+                    "simulation_mode": ParameterValue(
+                        LaunchConfiguration("simulation_mode"),
+                        value_type=bool,
+                    ),
+                    "linear_speed": ParameterValue(
+                        PythonExpression([
+                            "0.5 if '",
+                            LaunchConfiguration("simulation_mode"),
+                            "' == 'true' else 0.1",
+                        ]),
+                        value_type=float,
+                    ),
                 },
             ],
         ),
@@ -198,7 +219,6 @@ def generate_launch_description():
     ]
 
     # Calculate the recording timeout as a numeric expression.
-    from launch.substitutions import PythonExpression
 
     nodes.append(Node(
         package="hearing",

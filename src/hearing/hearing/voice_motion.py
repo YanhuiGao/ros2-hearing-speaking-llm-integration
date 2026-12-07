@@ -32,6 +32,7 @@ class VoiceMotion(Node):
         "enable_motion": False,
         "dry_run": True,
         "linear_speed": 0.10,
+        "simulation_mode": False,
         "angular_speed": 0.50,
         "forward_duration": 5.0,
         "backward_duration": 3.0,
@@ -138,7 +139,12 @@ class VoiceMotion(Node):
 
     def validate_parameters(self):
         """Reject unsafe motion configurations."""
-        if not 0.0 < self.linear_speed <= 0.10:
+        max_linear_speed = (
+            0.50 if self.simulation_mode and self.dry_run
+            else 0.10
+        )
+
+        if not 0.0 < self.linear_speed <= max_linear_speed:
             raise ValueError("Invalid linear speed")
 
         if not 0.0 < self.angular_speed <= 0.50:

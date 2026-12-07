@@ -1,3 +1,17 @@
+# ROS 2 Hearing, Speaking and LLM Integration
+#
+# Default configuration for all supported conversation modes.
+# Launch arguments may override selected parameters.
+#
+# Providers: echo, ollama, groq
+# Recording modes: fixed, vad
+# Conversation modes: manual, continuous
+#
+# Motion is disabled by default.
+# Keep dry_run enabled for voice motion demonstrations.
+# Groq credentials must be supplied through GROQ_API_KEY.
+# Never store API keys in this configuration file.
+
 /hearing/recording_publisher:
   ros__parameters:
     audio_backend: alsa
@@ -102,6 +116,7 @@
     stt_stage_timeout: 30.0
     response_stage_timeout: 150.0
     speaking_stage_timeout: 125.0
+    moving_stage_timeout: 135.0
     turn_timeout: 330.0
     enable_motion: false
 /hearing/voice_motion:

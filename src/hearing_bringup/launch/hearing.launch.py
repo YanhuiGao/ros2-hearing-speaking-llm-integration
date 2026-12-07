@@ -1,171 +1,156 @@
-"""Launch the core hearing and speaking application."""
+"""Unified launch entry for hearing, speaking and AI voice motion."""
 
+import math
 from pathlib import Path
 
 from ament_index_python.packages import get_package_share_directory
 
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument
-from launch.actions import OpaqueFunction
+from launch.actions import (
+    DeclareLaunchArgument,
+    IncludeLaunchDescription,
+    OpaqueFunction,
+)
+from launch.launch_description_sources import (
+    PythonLaunchDescriptionSource,
+)
 from launch.substitutions import LaunchConfiguration
-
-from launch_ros.actions import Node
 
 
 def launch_setup(context):
-    """Validate launch arguments and configure application nodes."""
+    """Map user-facing arguments to the conversation application."""
 
-    profile = LaunchConfiguration("profile").perform(context)
+    mode = LaunchConfiguration("mode").perform(context)
 
-    conversation_mode = LaunchConfiguration(
-        "conversation_mode"
-    ).perform(context)
+    duration = float(
+        LaunchConfiguration("duration").perform(context)
+    )
 
-    config_file = LaunchConfiguration(
-        "config_file"
-    ).perform(context)
-
-    log_level = LaunchConfiguration(
-        "log_level"
-    ).perform(context)
-
-    # Only the core profile is enabled during initial development.
-    if profile != "core_echo":
-        raise RuntimeError(
-            f"Profile '{profile}' is not implemented yet."
+    if not math.isfinite(duration) or duration <= 0:
+        raise ValueError(
+            "Recording duration must be a positive finite number."
         )
-
-    # Continuous recording requires the complete conversation controller.
-    if conversation_mode != "manual":
-        raise RuntimeError(
-            "The core_echo profile requires manual conversation mode."
-        )
-
-    config_path = Path(config_file).expanduser().resolve()
-
-    if not config_path.is_file():
-        raise RuntimeError(
-            f"Configuration file not found: {config_path}"
-        )
-
-    # Keep the namespace consistent with the YAML node names.
-    namespace = "hearing"
-
-    common_arguments = [
-        "--ros-args",
-        "--log-level",
-        log_level,
-    ]
-
-    return [
-
-        # Audio recording and file publication.
-        Node(
-            package="hearing",
-            executable="recording_publisher",
-            name="recording_publisher",
-            namespace=namespace,
-            output="screen",
-            parameters=[
-                str(config_path),
-                {
-                    "conversation_mode": conversation_mode,
-                },
-            ],
-            arguments=common_arguments,
-        ),
-
-        # Whisper speech recognition.
-        Node(
-            package="hearing",
-            executable="words_publisher",
-            name="words_publisher",
-            namespace=namespace,
-            output="screen",
-            parameters=[str(config_path)],
-            arguments=common_arguments,
-        ),
-
-        # Asynchronous speaking service client.
-        Node(
-            package="speaking",
-            executable="speak_client",
-            name="speak_client",
-            namespace=namespace,
-            output="screen",
-            parameters=[
-                str(config_path),
-                {
-                    "input_topic": "words",
-                    "echo_enabled": True,
-                },
-            ],
-            arguments=common_arguments,
-        ),
-
-        # Speech synthesis and audio playback.
-        Node(
-            package="speaking",
-            executable="speak",
-            name="speaking_service",
-            namespace=namespace,
-            output="screen",
-            parameters=[str(config_path)],
-            arguments=common_arguments,
-        ),
-    ]
-
-
-def generate_launch_description():
-    """Declare launch arguments and configure the application."""
 
     package_share = Path(
         get_package_share_directory("hearing_bringup")
     )
 
-    default_config = package_share / "config" / "hearing.yaml"
+    conversation_launch = (
+        package_share / "launch" / "conversation.launch.py"
+    )
+
+    enable_motion = "true" if mode in ("sim", "test") else "false"
+
+    actions = []
+
+    if mode == "sim":
+        gazebo_launch = (
+            package_share / "launch" / "gazebo.launch.py"
+        )
+
+        actions.append(
+            IncludeLaunchDescription(
+                PythonLaunchDescriptionSource(
+                    str(gazebo_launch)
+                )
+            )
+        )
+
+    actions.append(
+        IncludeLaunchDescription(
+            PythonLaunchDescriptionSource(
+                str(conversation_launch)
+            ),
+            launch_arguments={
+                "provider": LaunchConfiguration("llm"),
+                "conversation_mode": LaunchConfiguration(
+                    "conversation"
+                ),
+                "recording_mode": LaunchConfiguration(
+                    "recording"
+                ),
+                "recording_duration": str(duration),
+                "enable_motion": enable_motion,
+                "dry_run": "true",
+                "simulation_mode": (
+                    "true" if mode == "sim" else "false"
+                ),
+                "ollama_model": LaunchConfiguration(
+                    "ollama_model"
+                ),
+                "ollama_base_url": LaunchConfiguration(
+                    "ollama_base_url"
+                ),
+                "groq_model": LaunchConfiguration(
+                    "groq_model"
+                ),
+            }.items(),
+        )
+    )
+
+    return actions
+
+
+def generate_launch_description():
+    """Declare the public application launch arguments."""
 
     return LaunchDescription([
-
         DeclareLaunchArgument(
-            "profile",
-            default_value="core_echo",
-            description="Application execution profile.",
-            choices=[
-                "core_echo",
-                "unified_echo",
-                "ollama",
-                "grok",
-            ],
+            "mode",
+            default_value="voice",
+            choices=["voice", "sim", "test"],
+            description=(
+                "Application mode: voice only, "
+                "Gazebo simulation, or dry-run motion testing."
+            ),
         ),
 
         DeclareLaunchArgument(
-            "conversation_mode",
-            default_value="manual",
+            "llm",
+            default_value="echo",
+            choices=["echo", "ollama", "groq"],
+            description="Response provider.",
+        ),
+
+        DeclareLaunchArgument(
+            "conversation",
+            default_value="continuous",
+            choices=["manual", "continuous"],
             description="Conversation activation mode.",
-            choices=[
-                "manual",
-                "continuous",
-            ],
         ),
 
         DeclareLaunchArgument(
-            "config_file",
-            default_value=str(default_config),
-            description="Path to the ROS 2 parameter YAML file.",
+            "recording",
+            default_value="vad",
+            choices=["fixed", "vad"],
+            description="Audio recording mode.",
         ),
 
         DeclareLaunchArgument(
-            "log_level",
-            default_value="info",
-            description="ROS 2 logging level.",
-            choices=[
-                "debug",
-                "info",
-                "warn",
-                "error",
-                "fatal",
-            ],
+            "duration",
+            default_value="8.0",
+            description=(
+                "Fixed or maximum recording duration "
+                "in seconds."
+            ),
+        ),
+
+        DeclareLaunchArgument(
+            "ollama_model",
+            default_value="qwen2.5:0.5b",
+            description="Local Ollama model.",
+        ),
+
+        DeclareLaunchArgument(
+            "ollama_base_url",
+            default_value="http://localhost:11434",
+            description="Ollama API endpoint.",
+        ),
+
+        DeclareLaunchArgument(
+            "groq_model",
+            default_value="openai/gpt-oss-20b",
+            description="Cloud Groq model.",
         ),
 
         OpaqueFunction(function=launch_setup),
