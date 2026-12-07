@@ -49,6 +49,7 @@ class RecordingPublisher(Node):
 
         # Read recording configuration.
         self.audio_backend = self._get_parameter("audio_backend")
+        self.recording_mode = self._get_parameter("recording_mode")
         self.audio_device = self._get_parameter("audio_device")
         self.sample_rate = self._get_parameter("sample_rate")
         self.channels = self._get_parameter("channels")
@@ -100,6 +101,22 @@ class RecordingPublisher(Node):
             recording_duration=self.recording_duration,
             timeout_margin=self.timeout_margin,
             duration_tolerance=self.duration_tolerance,
+            recording_mode=self.recording_mode,
+            vad_aggressiveness=self._get_parameter(
+                "vad_aggressiveness"
+            ),
+            vad_frame_ms=self._get_parameter(
+                "vad_frame_ms"
+            ),
+            vad_min_speech_duration=self._get_parameter(
+                "vad_min_speech_duration"
+            ),
+            vad_silence_duration=self._get_parameter(
+                "vad_silence_duration"
+            ),
+            vad_pre_roll_duration=self._get_parameter(
+                "vad_pre_roll_duration"
+            ),
         )
 
         # Configure reliable delivery for recording paths.
@@ -176,7 +193,8 @@ class RecordingPublisher(Node):
         )
 
         self.get_logger().info(
-            f"Recording duration: {self.recording_duration}s"
+            f"Recording mode: {self.recording_mode}, "
+            f"maximum duration: {self.recording_duration}s"
         )
 
         self.get_logger().info(
@@ -206,6 +224,12 @@ class RecordingPublisher(Node):
             "sample_rate": 16000,
             "channels": 1,
             "recording_duration": 8.0,
+            "recording_mode": "fixed",
+            "vad_aggressiveness": 2,
+            "vad_frame_ms": 30,
+            "vad_min_speech_duration": 0.3,
+            "vad_silence_duration": 0.8,
+            "vad_pre_roll_duration": 0.3,
             "timeout_margin": 5.0,
             "duration_tolerance": 0.1,
             "recording_directory": (
@@ -380,6 +404,16 @@ class RecordingPublisher(Node):
                     )
 
         except HearingError as error:
+            if error.code == "NO_SPEECH":
+                if not self._shutting_down:
+                    self.get_logger().info(
+                        "Recording completed without speech."
+                    )
+
+                    self.publish_turn_result("stt_no_text")
+
+                return
+
             self.publish_turn_result("recording_failed")
 
             self.get_logger().error(

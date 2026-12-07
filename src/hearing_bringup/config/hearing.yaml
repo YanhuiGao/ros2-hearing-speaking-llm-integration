@@ -5,6 +5,12 @@
     sample_rate: 16000
     channels: 1
     recording_duration: 8.0
+    recording_mode: fixed
+    vad_aggressiveness: 2
+    vad_frame_ms: 30
+    vad_min_speech_duration: 0.3
+    vad_silence_duration: 0.8
+    vad_pre_roll_duration: 0.3
     timeout_margin: 5.0
     duration_tolerance: 0.1
     recording_directory: ~/.local/state/ros2_hearing/recordings

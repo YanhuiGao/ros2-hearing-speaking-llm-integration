@@ -1,0 +1,2 @@
+# Optional dependency for dynamic voice activity detection.
+webrtcvad-wheels==2.0.14

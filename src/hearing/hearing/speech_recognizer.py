@@ -225,6 +225,10 @@ class SpeechRecognizer:
                         task="transcribe",
                         fp16=self.fp16,
                         temperature=self.temperature,
+                        beam_size=(
+                            5 if self.temperature == 0.0
+                            else None
+                        ),
                         condition_on_previous_text=False,
                         verbose=None,
                     )

@@ -38,6 +38,8 @@ def generate_launch_description():
         "recording_duration"
     )
 
+    recording_mode = LaunchConfiguration("recording_mode")
+
     enable_motion = LaunchConfiguration("enable_motion")
     dry_run = LaunchConfiguration("dry_run")
 
@@ -87,6 +89,12 @@ def generate_launch_description():
         DeclareLaunchArgument(
             "recording_duration",
             default_value="8.0",
+        ),
+
+        DeclareLaunchArgument(
+            "recording_mode",
+            default_value="fixed",
+            choices=["fixed", "vad"],
         ),
 
         DeclareLaunchArgument(
@@ -166,6 +174,7 @@ def generate_launch_description():
                     "conversation_mode": "manual",
                     "trigger_service": "record_once_internal",
                     "recording_duration": recording_duration_value,
+                    "recording_mode": recording_mode,
                 },
             ],
         ),
