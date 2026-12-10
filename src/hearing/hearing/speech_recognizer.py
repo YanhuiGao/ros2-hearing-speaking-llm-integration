@@ -37,7 +37,7 @@ class SpeechRecognizer:
 
     def __init__(
         self,
-        model_name: str = "base.en",
+        model_name: str = "small.en",
         device: str = "cpu",
         cpu_threads: int = 2,
         model_cache_directory: Path = Path(
@@ -83,8 +83,8 @@ class SpeechRecognizer:
 
         validations = [
             (
-                self.model_name == "base.en",
-                "Only the base.en model is supported",
+                self.model_name == "small.en",
+                "Only the small.en model is supported",
             ),
             (
                 self.device == "cpu",
@@ -226,11 +226,18 @@ class SpeechRecognizer:
                         task="transcribe",
                         fp16=self.fp16,
                         temperature=self.temperature,
-                        beam_size=(
-                            5 if self.temperature == 0.0
-                            else None
-                        ),
+                        beam_size=None,
+                        sample_len=64,
                         condition_on_previous_text=False,
+                        initial_prompt=(
+                            "Voice interaction with a mobile robot. "
+                            "Commands include stop, move forward, move backward, "
+                            "turn left, and turn right. "
+                            "Obstacles include rocks, walls, people, and objects "
+                            "ahead of the robot. "
+                            "General questions may include artificial intelligence "
+                            "and machine learning."
+                        ),
                         verbose=None,
                     )
 

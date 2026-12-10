@@ -172,7 +172,7 @@ class WordsPublisher(Node):
         """Declare read-only startup parameters."""
 
         parameters = {
-            "model_name": "base.en",
+            "model_name": "small.en",
             "device": "cpu",
             "cpu_threads": 2,
             "model_cache_directory": "~/.cache/whisper",

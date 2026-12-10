@@ -18,9 +18,9 @@ def generate_launch_description():
     )
 
     return LaunchDescription([
-        # Gazebo simulation server and GUI
+        # Gazebo simulation server only (headless)
         ExecuteProcess(
-            cmd=['ign', 'gazebo', '-r', world],
+            cmd=['ign', 'gazebo', '-s', '-r', world],
             output='screen'
         ),
 

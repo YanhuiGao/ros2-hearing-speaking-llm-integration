@@ -44,7 +44,7 @@
     log_transcription: false
 /hearing/words_publisher:
   ros__parameters:
-    model_name: base.en
+    model_name: small.en
     device: cpu
     cpu_threads: 2
     model_cache_directory: ~/.cache/whisper
