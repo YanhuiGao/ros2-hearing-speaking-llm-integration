@@ -53,3 +53,14 @@ venv/
 .cache/
 *.tmp
 *.log
+
+# Editor and backup files
+*.bak
+*.swp
+*.swo
+*~
+
+# Test coverage artifacts
+.coverage
+.coverage.*
+htmlcov/
