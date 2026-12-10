@@ -1,287 +1,100 @@
-# User Guide
+# User guide
 
-This guide explains how to operate the ROS 2 Intelligent
-Voice-Controlled Robot application.
+Activate the environment in each new terminal as described in the [setup guide](setup-guide.md). Stop the current launch with Ctrl+C before switching modes.
 
-For installation and configuration, see the
-[Setup Guide](setup-guide.md).
+## Launch modes
 
-## 1. Activate the Runtime Environment
-
-Run the following commands in each new terminal:
-
-```bash
-source /opt/ros/humble/setup.bash
-source ~/ros2_hearing_venv/bin/activate
-source ~/ros2_builds/hearing/install/setup.bash
-```
-
-## 2. Quick Start
-
-Launch the default application:
-
-```bash
-ros2 launch hearing_bringup hearing.launch.py
-```
-
-The default configuration provides:
-
-- Continuous voice interaction.
-- Adaptive VAD recording.
-- Local Whisper speech recognition.
-- Echo responses.
-- Automatic speech synthesis and playback.
-- Motion disabled.
-
-Speak naturally when the application enters LISTENING.
-Wait for the spoken response before starting another turn.
-
-## 3. Application Modes
-
-All application modes use the same unified launch entry.
-
-| Mode | LLM | Launch Arguments |
-|---|---|---|
-| Basic Voice | Echo | Default |
-| Local AI Voice | Ollama | `llm:=ollama` |
-| Cloud AI Voice | Groq | `llm:=groq` |
-| Basic Voice Motion | Echo | `mode:=sim` |
-| Local AI Motion | Ollama | `mode:=sim llm:=ollama` |
-| Cloud AI Motion | Groq | `mode:=sim llm:=groq` |
-
-### Local AI Conversation
-
-Ensure Ollama is running and the configured model
-has been downloaded.
-
-```bash
-ros2 launch hearing_bringup hearing.launch.py \
-    llm:=ollama
-```
-
-### Cloud AI Conversation
-
-Configure the Groq API key:
-
-```bash
-read -rsp "Groq API Key: " GROQ_API_KEY
-export GROQ_API_KEY
-echo
-```
-
-Launch the cloud AI application:
-
-```bash
-ros2 launch hearing_bringup hearing.launch.py \
-    llm:=groq
-```
-
-### Intelligent Voice Motion
-
-```bash
-ros2 launch hearing_bringup hearing.launch.py \
-    mode:=sim llm:=groq
-```
-
-> [!TIP]
-> Groq demonstrated stronger semantic interpretation
-> than the lightweight local Ollama model during
-> development observations.
->
-> Ollama remains useful for local inference and
-> resource-constrained AI deployment.
-
-> [!WARNING]
-> The sim mode provides dry-run velocity output.
-> It does not automatically launch Gazebo or connect
-> to a physical robot.
->
-> Keep physical robots and motion bridges disconnected
-> during dry-run demonstrations.
-
-## 4. Launch Arguments
-
-| Argument | Default | Supported Values |
-|---|---|---|
-| mode | voice | voice, sim |
-| llm | echo | echo, ollama, groq |
-| conversation | continuous | manual, continuous |
-| recording | vad | fixed, vad |
-| duration | 8.0 | Recording duration in seconds |
-| ollama_model | qwen2.5:0.5b | Installed Ollama model |
-| ollama_base_url | http://localhost:11434 | Ollama endpoint |
-| groq_model | openai/gpt-oss-20b | Supported Groq model |
-
-The duration parameter represents the recording length
-in fixed mode and the maximum recording duration in VAD mode.
-
-### Manual Conversation
-
-```bash
-ros2 launch hearing_bringup hearing.launch.py \
-    conversation:=manual
-```
-
-Start a conversation turn from another terminal:
-
-```bash
-ros2 service call /hearing/record_once \
-    std_srvs/srv/Trigger "{}"
-```
-
-### Fixed-Duration Recording
-
-```bash
-ros2 launch hearing_bringup hearing.launch.py \
-    recording:=fixed duration:=8.0
-```
-
-### Alternative Local Model
-
-```bash
-ros2 launch hearing_bringup hearing.launch.py \
-    llm:=ollama ollama_model:=qwen2.5:0.5b
-```
-
-Replace the model name with another installed model
-when appropriate for the available hardware.
-
-## 5. Voice Commands
-
-Motion commands require mode:=sim.
-
-### Direct Commands
-
-| Spoken Command | Expected Action |
+| Application | Command |
 |---|---|
-| Move forward | FORWARD |
-| Move backward | BACKWARD |
-| Turn left | LEFT |
-| Turn right | RIGHT |
-| Stop | STOP |
+| Echo voice | `ros2 launch hearing_bringup hearing.launch.py` |
+| Ollama voice | `ros2 launch hearing_bringup hearing.launch.py llm:=ollama` |
+| Groq voice | `ros2 launch hearing_bringup hearing.launch.py llm:=groq` |
+| Echo simulation | `ros2 launch hearing_bringup hearing.launch.py mode:=sim` |
+| Ollama simulation | `ros2 launch hearing_bringup hearing.launch.py mode:=sim llm:=ollama` |
+| Groq simulation | `ros2 launch hearing_bringup hearing.launch.py mode:=sim llm:=groq` |
+| Physical robot (target)* | `ros2 launch hearing_bringup hearing.launch.py mode:=robot` |
+| Physical robot with Groq (target)* | `ros2 launch hearing_bringup hearing.launch.py mode:=robot llm:=groq` |
+| Physical robot with Ollama (target)* | `ros2 launch hearing_bringup hearing.launch.py mode:=robot llm:=ollama` |
+| Dry-run motion | `ros2 launch hearing_bringup hearing.launch.py mode:=test` |
 
-### Intelligent Semantic Interaction
+Default arguments: mode=voice, llm=echo, conversation=continuous, recording=vad, duration=8.0. Optional arguments: ollama_model, ollama_base_url, groq_model. Use `--show-args` with the unified launch to inspect defaults. `duration` is the fixed recording length or VAD maximum length.
 
-The following examples illustrate intended behavior
-with semantic routing enabled.
+For manual interaction append `conversation:=manual`; inspect the active services with `ros2 service list -t`. The documented turn trigger is `/hearing/record_once` (std_srvs/srv/Trigger); confirm it belongs to the active controller before calling. For fixed recording append `recording:=fixed duration:=8.0`.
 
-| Spoken Input | Intent | Expected Behavior |
-|---|---|---|
-| What is artificial intelligence? | CONVERSATION | Answer the question |
-| Tell me something about Canada. | CONVERSATION | Generate a spoken response |
-| Could you move closer? | MOTION | Request authorized forward movement |
-| Could you turn left? | MOTION | Request authorized left turn |
-| How do you turn left? | CONVERSATION | Explain without moving |
-| There is a rock ahead. | SAFETY_STOP | Request STOP and speak safety feedback |
-| Do not move. | SAFETY_STOP | Request STOP |
-| Move over there. | CLARIFICATION | Ask for clarification without moving |
+## Demonstration
 
-> [!IMPORTANT]
-> The application does not execute arbitrary
-> movement instructions generated by an LLM.
->
-> Non-STOP semantic motion requests must pass
-> deterministic authorization. Ambiguous or invalid
-> instructions must not authorize movement.
-
-Actual LLM interpretation may vary by provider,
-model, and speech recognition quality.
-
-## 6. Monitor the Application
-
-Open another terminal with the hearing environment
-activated.
-
-Monitor the conversation state:
-
-```bash
-ros2 topic echo /hearing/status/conversation_state
-```
-
-Monitor recognized speech:
-
-```bash
-ros2 topic echo /hearing/words
-```
-
-Monitor dry-run velocity output:
+In Terminal 1 launch one simulation mode. In Terminal 2 monitor:
 
 ```bash
 ros2 topic echo /cmd_vel_test
 ```
 
-Expected motion parameters:
-
-| Action | Linear X | Angular Z | Duration |
-|---|---:|---:|---:|
-| FORWARD | 0.10 | 0.00 | 5 seconds |
-| BACKWARD | -0.10 | 0.00 | 3 seconds |
-| LEFT | 0.00 | 0.50 | 3.14 seconds |
-| RIGHT | 0.00 | -0.50 | 3.14 seconds |
-| STOP | 0.00 | 0.00 | Immediate upon processing |
-
-Linear velocity is expressed in m/s and angular
-velocity in rad/s.
-
-## 7. Independent Core Echo Application
-
-The original four-node hearing and speaking pipeline
-can run independently of the extended AI application.
+This displays commanded velocity, not measured movement. To monitor simulated velocity instead:
 
 ```bash
-ros2 launch hearing_bringup core_echo.launch.py
+ros2 topic echo /model/vehicle_blue/odometry --field twist.twist
 ```
 
-Trigger recording from another terminal:
+Connect the existing Gazebo GUI client to the headless server. `ign gazebo -g` starts a GUI in a compatible configured client environment; Windows connectivity depends on the actual display/transport setup.
 
-```bash
-ros2 service call /hearing/record_once \
-    std_srvs/srv/Trigger "{}"
-```
+Wait for LISTENING before speaking. Example commands:
 
-The pipeline records speech, transcribes the audio,
-and repeats the recognized words using speech synthesis.
-
-The four-node application does not require Ollama,
-Groq, or the conversation controller.
-
-## 8. Recommended Demonstration
-
-| Demonstration | Launch Configuration |
+| Spoken input | Intended action |
 |---|---|
-| Basic assignment | Core Echo launch |
-| Local LLM integration | llm:=ollama |
-| Cloud LLM integration | llm:=groq |
-| Intelligent voice motion | mode:=sim llm:=groq |
+| Move forward | Forward for 5 s (0.10 m/s in test, 0.50 m/s in sim) |
+| Move backward | Backward for 3 s (0.10 m/s in test, 0.50 m/s in sim) |
+| Turn left / Turn right | Turn for 3.14 s |
+| Stop | Zero velocity upon processing |
+| What is artificial intelligence? | Spoken response in LLM modes |
+| There is a rock ahead. | Safety intent, not physical obstacle detection |
+| Move over there. | Clarification without motion |
 
-For the intelligent motion demonstration:
+Semantic examples describe intended behavior, not guaranteed recognition or model outcomes. Wait for the next listening state between commands. For physical deployment, complete the commissioning checks below before enabling movement.
 
-1. Ask a general knowledge question.
-2. Request forward movement.
-3. Report an obstacle ahead.
-4. Give an ambiguous movement instruction.
+## Original four-node Echo pipeline
 
-Observe the spoken responses, motion output,
-and conversation state transitions.
+The independent diagnostic pipeline separates recording, transcription, Speak client and speaking service. The unified default launch is the supported Echo entry point in the current repository; it includes additional conversation and response components. No separate `core_echo.launch.py` is shipped. Individual executables are `hearing/recording_publisher`, `hearing/words_publisher`, `speaking/speak_client` and `speaking/speak`. See the [Core Echo overview in the README](../README.md#core-echo--independent-pipeline-diagnostics). The launch arguments and entry points were checked against source, but this specific final recipe was not rerun after the small.en change.
 
-## 9. Stop the Application
+## Troubleshooting
 
-Press Ctrl+C in the launch terminal.
+Monitor `/hearing/status/conversation_state`, `/hearing/recording` and `/hearing/words` with `ros2 topic echo` to identify where a turn stops. Check ALSA devices and competing capture processes if no recording arrives. For Ollama, check the running service and `ollama list`; the latest simulation attempt had no response and its cause was not established. For Groq, check that the key is exported without printing it. For speech playback, check internet access and ALSA output. For simulation, inspect server and bridge logs and verify the odometry topic. In sim mode the headless Gazebo server is launched automatically. In test mode no Gazebo server is launched. The two modes have different linear-speed defaults (sim 0.50 m/s; test 0.10 m/s). Stop with Ctrl+C; review errors before restarting.
 
-If the conversation controller enters ERROR,
-review the node logs and restart the application.
+Half-duplex speech is not a real-time emergency-stop channel. See [architecture](architecture.md) and [validation](testing.md).
 
-> [!WARNING]
-> The application uses half-duplex voice interaction.
-> It does not continuously listen while speaking
-> or executing movement.
->
-> Spoken STOP commands are processed only after
-> recording and speech recognition. They are not
-> a real-time emergency-stop mechanism.
+## Independent node execution
 
-## Related Documentation
+Source the hearing environment in each terminal. Run one command per terminal, without the unified launch running.
 
-- [Project Overview](../README.md)
-- [Installation and Setup](setup-guide.md)
-- [System Architecture](architecture.md)
+```bash
+# Terminal 1: speech synthesis Service server
+ros2 run speaking speak --ros-args \
+  -r __ns:=/hearing -r __node:=speaking_service \
+  --params-file "$HOME/ros2_ws/src/hearing_bringup/config/hearing.yaml"
+
+# Terminal 2: listens directly to /hearing/words and calls Speak
+ros2 run speaking speak_client --ros-args \
+  -r __ns:=/hearing -r __node:=speak_client \
+  --params-file "$HOME/ros2_ws/src/hearing_bringup/config/hearing.yaml" \
+  -p input_topic:=words -p echo_enabled:=true
+
+# Terminal 3: Whisper speech recognition
+ros2 run hearing words_publisher --ros-args \
+  -r __ns:=/hearing -r __node:=words_publisher \
+  --params-file "$HOME/ros2_ws/src/hearing_bringup/config/hearing.yaml"
+
+# Terminal 4: fixed-duration microphone capture
+ros2 run hearing recording_publisher --ros-args \
+  -r __ns:=/hearing -r __node:=recording_publisher \
+  --params-file "$HOME/ros2_ws/src/hearing_bringup/config/hearing.yaml" \
+  -p conversation_mode:=manual -p trigger_service:=record_once -p recording_mode:=fixed
+```
+
+In terminal 5, trigger recording:
+
+```bash
+ros2 service call /hearing/record_once std_srvs/srv/Trigger '{}'
+```
+
+## Physical robot commissioning
+
+*Target commands above are not yet available in the pre-M10 code.* Confirm Create 3 connectivity, DDS domain and `/cmd_vel` message type with `ros2 topic info /cmd_vel -v`. Stop other velocity publishers, keep native safety features enabled, establish an independent stop method and verify robot-side timeout before low-speed motion in a clear area. Do not rely on spoken STOP during playback.

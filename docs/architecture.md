@@ -1,324 +1,168 @@
-# System Architecture
+# Architecture and ROS 2 Communication
 
-The ROS 2 Intelligent Voice-Controlled Robot integrates
-speech perception, hybrid LLM inference, semantic intent
-routing, and safety-constrained motion control.
+This guide documents the **implemented** hearing/speaking graph and distinguishes **Topics**, **Services** and **Actions**. It is based on the checked-in `hearing`, `speaking`, `hearing_interfaces`, and `hearing_bringup` source and the later locally confirmed Whisper/Gazebo changes. ROS 2 namespaces are `/hearing` unless a topic is absolute.
 
-## 1. Package Architecture
+> **Deployment status:** Create 3 paths marked * describe the target release; implementation and hardware acceptance are pending.
 
-| Package | Responsibility |
-|---|---|
-| hearing_interfaces | Custom Speak service interface |
-| hearing | Audio recording, STT, AI response, conversation and motion control |
-| speaking | Speech synthesis, playback and asynchronous service client |
-| hearing_bringup | Unified launch entry and YAML configuration |
+## 1. Simplified node architecture
 
-The application separates speech perception, AI reasoning,
-conversation coordination, and motion execution into
-independent ROS 2 components.
+The main diagram deliberately shows **functions**, not every coordination Topic. Read it together with the interface-specific diagrams below.
 
-## 2. Application Data Flow
+![System Architecture](images/system_architecture.svg)
 
-```mermaid
-flowchart TD
-    A[Microphone] --> B[Recording Publisher]
-    B -->|recording| C[Words Publisher]
-    C -->|words| D[Response Node]
-    D --> E{Response Routing}
-    E -->|Conversation| F[Selected Provider]
-    E -->|Authorized Motion| G[Voice Motion]
-    F -->|response| H[Speak Client]
-    G -->|motion_result| D
-    D -->|Motion Feedback| H
-    H -->|Speak Service| I[Speaking Service]
-    I --> J[Speaker]
-    G --> K[/cmd_vel_test/]
-    L[Conversation Controller] -.-> B
-    L -.-> D
-    L -.-> G
-    H -.-> L
-```
+The `conversation_controller` **coordinates** the six mandatory application nodes and optional `voice_motion`. In `voice` mode there is no motion node or Gazebo bridge. `test` adds motion but does not start Gazebo. `sim` adds motion, a headless Gazebo server and velocity/odometry bridges. The inherited gesture nodes (`vision`, `motion`, `gesture_bringup`) are not included in this graph.
 
-The unified application runs six nodes in voice mode
-and seven nodes when dry-run motion is enabled.
+| Runtime component | ROS package | Responsibilities |
+|---|---|---|
+| `recording_publisher` | hearing | Captures WAV audio via ALSA; supports fixed or VAD recording; publishes file path |
+| `words_publisher` | hearing | Loads Whisper once, transcribes in a worker thread, publishes text |
+| `response_node` | hearing | Invokes Echo/Ollama/Groq; checks safety and command authorization; publishes speech/motion requests |
+| `conversation_controller` | hearing | Starts and sequences turns; tracks readiness, heartbeat, stage deadlines and outcomes |
+| `speak_client` | speaking | Converts response text to asynchronous `Speak` requests |
+| `speaking_service` | speaking | Synthesizes MP3 via gTTS; validates and plays audio via ALSA |
+| `voice_motion` | hearing | Optional bounded Twist publisher, motion status and watchdog |
+| `hearing_bringup` | launch/config | Wires runtime nodes and optional simulation |
+| `hearing_interfaces` | interfaces | Declares `Speak.srv` |
 
-The independent Core Echo application uses four nodes
-without the response node or conversation controller.
+## ROS 2 communication diagrams
 
-## 3. Node Responsibilities
+### 2.1 Topics — asynchronous publisher/subscriber links
 
-| Node | Responsibility |
-|---|---|
-| recording_publisher | ALSA capture, fixed recording and adaptive VAD |
-| words_publisher | Whisper transcription and no-speech filtering |
-| response_node | Provider selection, semantic routing and motion authorization |
-| speak_client | Asynchronous speech service requests |
-| speaking_service | gTTS synthesis and ALSA playback |
-| conversation_controller | Readiness, state transitions and turn coordination |
-| voice_motion | Bounded velocity commands and motion safeguards |
+These **solid arrows** are ROS 2 Topic delivery, not Service calls. To keep the diagram legible, lifecycle coordination is shown separately.
 
-## 4. Speech Processing
+![Topic Flow](images/topic_flow.svg)
 
-Audio is captured as 16 kHz mono PCM using ALSA.
+`/hearing/recording` carries a **reference/path to a recorded WAV**, not an audio byte stream; `words` and `response` contain text. Motion-related arrows are absent in the default voice-only mode. The ROS→Gazebo velocity bridge exists only in `sim` mode.
 
-Two recording modes are supported:
+| Topic | Type | Publisher → subscriber | Description |
+|---|---|---|---|
+| `/hearing/recording` | `std_msgs/msg/String` | recording_publisher → words_publisher (also observed by controller) | Recorded WAV file path |
+| `/hearing/words` | `std_msgs/msg/String` | words_publisher → response_node | Recognized English text |
+| `/hearing/response` | `std_msgs/msg/String` | response_node → speak_client | Response text for TTS |
+| `/hearing/motion_command` | `std_msgs/msg/String` | response_node → voice_motion | One of FORWARD, BACKWARD, LEFT, RIGHT, STOP |
+| `/hearing/motion_result` | `std_msgs/msg/String` | voice_motion → response_node | STARTED, COMPLETED, STOPPED and error results |
+| `/cmd_vel_test` | `geometry_msgs/msg/Twist` | voice_motion → velocity bridge or CLI | Commanded linear/angular velocity |
+| `/model/vehicle_blue/odometry` | `nav_msgs/msg/Odometry` | Gazebo → odometry bridge → ROS 2 | Simulated velocity and pose; `sim` only |
 
-- Fixed-duration recording.
-- Adaptive recording using WebRTC VAD.
+The independent **Core Echo** mode routes `/hearing/words` directly from `words_publisher` to `speak_client` rather than through `response_node`.
 
-The VAD implementation combines speech classification,
-RMS filtering, consecutive-frame onset detection,
-pre-roll buffering, and silence-based termination.
-
-Whisper base.en runs locally using CPU-only PyTorch.
-The model is loaded once and reused across turns.
-Transcription runs in a background worker.
-
-Segment-level no-speech probabilities and average
-log probabilities are used to reject uncertain output.
-
-> [!NOTE]
-> Conservative speech filtering reduces unwanted
-> transcriptions but may also reject quiet or short speech.
-
-## 5. Hybrid LLM Architecture
+### 2.2 Coordination Topics — readiness and state
 
 ```mermaid
 flowchart LR
-    A[Response Node] --> B[Provider Interface]
-    B --> C[Echo Provider]
-    B --> D[Ollama Provider]
-    B --> E[Groq Provider]
-    D --> F[Local LLM]
-    E --> G[Cloud LLM API]
+    R[recording / STT / response / speak / motion nodes] -->|status/*_ready · Bool| C[conversation_controller]
+    R -->|status/turn_result · String| C
+    C -->|status/controller_heartbeat · String| X[response_node]
+    C -->|status/controller_heartbeat · String| M[voice_motion]
+    C -->|status/conversation_state · String| O[monitoring / CLI]
 ```
 
-| Provider | Execution | Default Model |
-|---|---|---|
-| Echo | Deterministic local response | Not applicable |
-| Ollama | Local HTTP inference | qwen2.5:0.5b |
-| Groq | Cloud HTTP inference | openai/gpt-oss-20b |
+- Readiness Topics use reliable, transient-local QoS so late subscribers receive the most recent readiness state.
+- Lifecycle events are emitted on `/hearing/status/turn_result`, e.g. `stt_completed`, `response_completed`, `speaking_completed`, `motion_completed` and corresponding failures.
+- The heartbeat carries the controller's current state (not a velocity command). `voice_motion` requires a **fresh `MOVING` heartbeat** before nonzero output and stops if authorization is lost.
+- A `/hearing/status/conversation_state` subscription shows state transitions while debugging. This is distinct from the heartbeat Topic.
 
-The provider abstraction separates response generation
-from ROS 2 communication and motion execution.
+### 2.3 Services — request and response
 
-Ollama and Groq support structured semantic intent
-generation when motion mode is enabled.
+![Service Flow](images/service_flow.svg)
 
-## 6. Semantic Intent Routing
+| Service | Type | Client → server | Behaviour |
+|---|---|---|---|
+| `/hearing/record_once` | `std_srvs/srv/Trigger` | CLI → conversation_controller | Requests one turn in manual mode; returns immediate acceptance/rejection |
+| `/hearing/record_once_internal` | `std_srvs/srv/Trigger` | conversation_controller → recording_publisher | Starts a recording worker; immediate response is not the final transcription |
+| `/hearing/speak` | `hearing_interfaces/srv/Speak` | speak_client → speaking_service | Sends text for synthesis/playback and receives a completion/error status |
+
+The custom service definition is exactly:
+
+```srv
+string words
+---
+string response
+```
+
+The `Speak` client uses an **asynchronous ROS 2 Service call**. Asynchronous does **not** turn it into a ROS Action; the server returns one final Service response. In the four-node Core Echo variant, the recording node exposes `/hearing/record_once` directly instead of the controller doing so.
+
+### 2.4 Actions — not implemented
+
+```mermaid
+flowchart LR
+    A[Current release] --> B[Topics: data, commands, status]
+    A --> C[Services: record trigger, speech playback]
+    A -.-> D[ROS 2 Actions: NOT IMPLEMENTED]
+```
+
+There is **no Action Server, Action Client, action definition or ROS 2 Action goal/feedback/result flow** in this repository's hearing/speaking implementation. In particular, `/hearing/motion_result` is a **String Topic**, not an Action result. It would be inaccurate to draw a `MoveRobot.action` or `Speak.action` as if it were shipped. An Action might be suitable in a future revision for long-running, cancellable robot manoeuvres with feedback, but that is a *proposal*, not current functionality.
+
+## 3. Core Echo vs coordinated conversation
+
+**Independent four-node pipeline (without an LLM or controller):**
+
+![Core Echo](images/core_echo.svg)
+
+In this configuration, `recording_publisher` itself provides the manual `record_once` Service. The four executables can be started with individual `ros2 run` commands; see the [README Core Echo section](../README.md#core-echo--independent-pipeline-diagnostics). No `core_echo.launch.py` exists.
+
+**Coordinated application:** six mandatory ROS nodes: recording_publisher, words_publisher, response_node, speak_client, speaking_service and conversation_controller. The controller creates and supervises turns; the response node selects the provider. The optional seventh ROS node is voice_motion. Gazebo and its bridges add separate simulation processes when `mode:=sim`.
+
+## 4. Audio capture and STT
+
+The ALSA backend captures 16-kHz, mono, 16-bit PCM audio. Fixed mode records for the configured duration; VAD mode uses WebRTC VAD, minimum RMS energy, three consecutive speech frames for onset, ~0.3-s pre-roll, 0.3-s minimum speech and a 0.8-s silence threshold, subject to an eight-second capture limit. These settings control the **capture stage**, not an LLM response timeout.
+
+Whisper `small.en` is loaded once into a CPU-only model, reused across turns and run on a background worker with two CPU threads and FP32 inference. Local final changes use greedy decoding, `sample_len=64`, `condition_on_previous_text=False`, and a robot-domain initial prompt. Segment metadata is filtered at `no_speech_prob >= 0.6` and `avg_logprob < -1.0`; this reduces low-confidence outputs but can also discard quiet valid speech. 
+
+## Semantic intent and motion authorization
 
 ```mermaid
 flowchart TD
-    A[Recognized Speech] --> B{Safety Rule Match?}
-    B -->|Yes| C[STOP]
-    B -->|No| D{Direct Motion Command?}
-    D -->|Yes| E[Authorized Command]
-    D -->|No| F{Semantic Provider Available?}
-    F -->|No| G[Standard Response]
-    F -->|Yes| H[LLM Structured Intent]
-    H --> I{Valid JSON and Intent?}
-    I -->|No| J[Clarification]
-    I -->|Yes| K{Intent Category}
-    K -->|SAFETY_STOP| C
-    K -->|MOTION| L{Deterministic Authorization}
-    L -->|Accepted| E
-    L -->|Rejected| J
-    K -->|CONVERSATION| M[Spoken Response]
-    K -->|CLARIFICATION| J
+    X[response_node] --> D{Provider}
+    D --> E[Echo: deterministic]
+    D --> O[Ollama: local /api/chat]
+    D --> G[Groq: cloud /chat/completions]
 ```
 
-This routing applies when motion is enabled.
-Voice-only mode uses standard provider responses.
+Voice-only mode asks the configured provider to generate a conversational response. Motion-enabled modes process text in a safety-first order:
 
-The semantic interface uses four fields:
+![Semantic Routing](images/semantic_routing.svg)
 
-```json
-{
-    "intent": "MOTION",
-    "command": "FORWARD",
-    "reason": "The user requests forward movement.",
-    "response": "Forward movement requested."
-}
-```
+The four required JSON fields are `intent`, `command`, `reason`, `response`. The supported intents are `SAFETY_STOP`, `MOTION`, `CONVERSATION`, `CLARIFICATION`; valid commands are `FORWARD`, `BACKWARD`, `LEFT`, `RIGHT`, `STOP` and `NONE` where appropriate. Output shape, lengths and values are validated by `semantic_intent.py`. Even when an LLM suggests `MOTION`, the original recognized speech must match a deterministic motion-request pattern. Non-STOP movement must receive fresh controller authorization.
 
-Supported intent categories:
+Language-based “rock ahead” detection is **not sensor obstacle detection**. Local Ollama performance is hardware/model-dependent and its latest attempted simulation run failed to respond; that cause was not diagnosed.
 
-| Intent | Behavior |
-|---|---|
-| SAFETY_STOP | Request STOP |
-| MOTION | Validate and authorize a motion command |
-| CONVERSATION | Generate a spoken response |
-| CLARIFICATION | Request clarification without moving |
+## 6. Conversation lifecycle
 
-> [!IMPORTANT]
-> The LLM cannot directly generate robot velocity,
-> movement duration, or ROS 2 topic names.
-> Motion commands are constrained by an allowlist.
-> Non-STOP semantic motion requests must also pass
-> deterministic authorization against the original speech.
+![Lifecycle](images/lifecycle.svg)
 
-Motion feedback is generated from controller results,
-rather than relying on the LLM to claim that movement
-has occurred.
+This is the **primary** lifecycle only; not every timeout/exception edge is drawn. The controller tracks readiness and receives turn events. In the `MOVING` stage, it waits independently for motion completion **and** spoken feedback completion before starting another recording turn. The system is **half-duplex**: it does not provide continuous barge-in listening during playback. A `STOP` utterance must be recorded and transcribed before it can be processed and therefore is not a hard real-time emergency-stop mechanism.
 
-## 7. Conversation State Machine
+## 7. Motion and Gazebo
 
-```mermaid
-stateDiagram-v2
-    [*] --> INITIALIZING
-    INITIALIZING --> IDLE: Components ready
-    IDLE --> INITIALIZING: Readiness lost
-    IDLE --> LISTENING: Start turn
-    LISTENING --> TRANSCRIBING: Audio recorded
-    TRANSCRIBING --> THINKING: Text recognized
-    THINKING --> SPEAKING: Response generated
-    THINKING --> MOVING: Motion requested
-    LISTENING --> COOLDOWN: No speech
-    TRANSCRIBING --> COOLDOWN: No valid text
-    THINKING --> COOLDOWN: Response failure
-    SPEAKING --> COOLDOWN: Speech completed
-    MOVING --> COOLDOWN: Motion and speech completed
-    COOLDOWN --> IDLE: Ready for next turn
-    INITIALIZING --> ERROR: Startup timeout
-    LISTENING --> ERROR: Recording failure
-    TRANSCRIBING --> ERROR: STT failure
-    THINKING --> ERROR: Stage timeout
-    SPEAKING --> ERROR: Speech failure
-    MOVING --> ERROR: Motion or speech failure
-    ERROR --> SHUTDOWN: Application exit
-```
+In the public launch file, `voice` disables motion, `test` enables dry-run output, and `sim` enables the same output **plus** headless Gazebo/bridges. The target `robot` mode selects direct Create 3 output.
 
-The controller coordinates readiness signals,
-heartbeats, asynchronous events, and stage timeouts.
+![Motion Deployment](images/motion_deployment.svg)
 
-Manual mode starts a turn through a ROS 2 service.
-Continuous mode automatically starts the next turn
-after cooldown and readiness checks.
+The world is `simulation/worlds/diff_drive.sdf`, loaded by `gazebo.launch.py`. In the final local change, Gazebo is launched with `ign gazebo -s -r` (server-only). The tracked `main` branch before that change used `ign gazebo -r`; the finalized repository must include the local change. The Windows-side GUI setup and its connection to the server remain environment-specific and were not fully validated.
 
-Recording and playback are coordinated using
-a half-duplex interaction model.
-
-The diagram shows the primary transitions rather
-than every failure and shutdown path.
-
-## 8. Concurrent Motion and Speech
-
-```mermaid
-sequenceDiagram
-    participant R as Response Node
-    participant C as Conversation Controller
-    participant M as Voice Motion
-    participant S as Speaking Pipeline
-
-    R->>C: motion_requested
-    C->>C: Enter MOVING
-    C-->>R: MOVING heartbeat
-    C-->>M: MOVING heartbeat
-    R->>M: Authorized command
-    M->>M: Publish nonzero Twist
-    M-->>R: STARTED
-    R->>S: Spoken motion feedback
-    par Motion execution
-        M->>M: Publish velocity at 10 Hz
-        M->>M: Publish zero velocity
-        M-->>R: COMPLETED
-        R-->>C: motion_completed
-    and Speech execution
-        S->>S: Synthesize and play audio
-        S-->>C: speaking_completed
-    end
-    C->>C: Enter COOLDOWN
-```
-
-For movement commands, the conversation controller
-independently tracks motion completion and speech
-completion before starting another turn.
-
-STOP follows a separate confirmation path and
-does not require nonzero velocity publication.
-
-Speech and motion can execute concurrently, although
-network synthesis latency may delay audible feedback.
-
-## 9. ROS 2 Interfaces
-
-### Topics
-
-| Topic | Message Type | Purpose |
+| Safeguard | `test` | `sim` |
 |---|---|---|
-| /hearing/recording | std_msgs/msg/String | Recorded audio reference |
-| /hearing/words | std_msgs/msg/String | Recognized speech |
-| /hearing/response | std_msgs/msg/String | Text for speech synthesis |
-| /hearing/motion_command | std_msgs/msg/String | Authorized motion command |
-| /hearing/motion_result | std_msgs/msg/String | Motion execution status |
-| /hearing/status/turn_result | std_msgs/msg/String | Conversation lifecycle events |
-| /hearing/status/conversation_state | std_msgs/msg/String | Current conversation state |
-| /hearing/status/controller_heartbeat | std_msgs/msg/String | Controller state heartbeat |
-| /cmd_vel_test | geometry_msgs/msg/Twist | Dry-run velocity output |
+| Motion topic | `/cmd_vel_test` | `/cmd_vel_test` → bridge |
+| Linear speed | 0.10 m/s | **0.50 m/s** from launch override |
+| Angular speed | 0.50 rad/s | 0.50 rad/s |
+| Forward / backward / turn duration | 5 / 3 / 3.14 seconds | 5 / 3 / 3.14 seconds |
+| Twist publication | 10 Hz | 10 Hz |
+| Heartbeat freshness | ≤ 0.5 s and `MOVING` | ≤ 0.5 s and `MOVING` |
+| Simulation environment | None | Gazebo Server + velocity/odometry bridges |
 
-Component readiness is published through Bool messages
-under `/hearing/status/`, using reliable transient-local
-QoS.
+The target robot mode explicitly authorizes `dry_run=false` and selects `/cmd_vel`; the current pre-integration source still rejects that configuration. STOP, duration expiry, stale heartbeat, invalid commands and normal shutdown lead to zero-velocity requests where the ROS runtime is available. That is a **software safeguard**, not a certified emergency-stop.
 
-### Services
+## 8. Operational boundaries and validation
 
-| Service | Type | Purpose |
-|---|---|---|
-| /hearing/record_once | std_srvs/srv/Trigger | Start a conversation or Core Echo recording |
-| /hearing/record_once_internal | std_srvs/srv/Trigger | Internal recording trigger |
-| /hearing/speak | hearing_interfaces/srv/Speak | Speech synthesis and playback |
+Historical ROS, STT, speaking and integration tests are recorded in [Testing and Validation](testing.md). They are not proof of a post-final-edit full regression. The five-turn `small.en` Echo sample averaged ~4.30 seconds of inference, not complete turn latency or accuracy. Headless server and bridge startup were observed. Groq conversation ran successfully in a later simulation demonstration. Final Windows Gazebo GUI motion, physical robot motion and latest Ollama responsiveness were **not independently established**.
 
-The Speak service accepts text and returns an
-execution status.
+**Next implementation improvements (not shipped):** formal Action interfaces for cancellable motion, persistent turn IDs, independent emergency-stop sensing, controlled WER benchmarks, offline TTS alternative . These should not be represented as current ROS endpoints.
 
-## 10. Motion Control and Safety
+[README](../README.md) · [Setup](setup-guide.md) · [User Guide](user-guide.md) · [Testing](testing.md)
 
-| Mechanism | Configuration |
-|---|---|
-| Command allowlist | FORWARD, BACKWARD, LEFT, RIGHT, STOP |
-| Linear velocity | 0.10 m/s |
-| Angular velocity | 0.50 rad/s |
-| Forward duration | 5 seconds |
-| Backward duration | 3 seconds |
-| Turn duration | 3.14 seconds |
-| Velocity publishing | 10 Hz |
-| Controller heartbeat timeout | 0.5 seconds |
-| Motion request timeout | 8 seconds |
-| Motion authorization | Fresh MOVING controller state |
-| Dry-run output | /cmd_vel_test |
+## Physical deployment architecture
 
-Motion is bounded by configured durations and
-controller-state validation.
+![Motion deployment](images/motion_deployment.svg)
 
-STOP commands, expired motion durations, and stale
-controller heartbeats cause zero-velocity output
-during normal runtime operation.
-
-> [!WARNING]
-> The current application supports dry-run motion only.
-> It does not automatically launch Gazebo or connect
-> to a physical robot.
->
-> Semantic safety detection interprets user speech.
-> It is not physical obstacle detection or a certified
-> emergency-stop system.
-
-## 11. Current Limitations
-
-- English-only speech recognition.
-- No formal speech recognition accuracy benchmark.
-- Limited semantic capability of the local 0.5B model.
-- Internet dependency for gTTS and Groq.
-- No simultaneous listening during speech or motion.
-- No real-time spoken emergency interruption.
-- No explicit turn identifiers for cross-node events.
-- No validated physical robot voice-control operation.
-
-The application is an educational robotics and AI
-engineering prototype, not a production safety system.
-
-## Related Documentation
-
-- [Project Overview](../README.md)
-- [Installation and Setup](setup-guide.md)
-- [User Guide](user-guide.md)
+Robot mode uses direct Twist output, no Gazebo bridge, and the same controller authorization. Physical command timeout, exclusive publisher ownership and independent stopping must be verified before operation.
