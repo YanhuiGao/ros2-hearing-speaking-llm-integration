@@ -8,6 +8,9 @@
 
 This project builds on [ROS 2 Vision-Based Gesture Robot Control](https://github.com/YanhuiGao/ros2-vision-gesture-robot-control), introducing hearing, speaking, conversation orchestration and language-based robot commands. The earlier gesture-control packages remain in the workspace, but the two perception pipelines are **not fused**: voice mode does not listen to the camera, and gesture mode is not a voice-and-vision arbitration system.
 
+
+**Shared workspace, independent project delivery.** A single ROS 2 source workspace and local Git repository support both robotics applications, while separate Python virtual environments, build/install/log directories, Git branches and remotes isolate their development and publication workflows. This engineering approach enables reuse of the existing robotics infrastructure without mixing application dependencies or overwriting the other project’s GitHub repository. See the [Shared Workspace and Multi-Remote Git Workflow](docs/development-workflow.md) for the architecture, configuration and reproducible development commands.
+
 > **Deployment status:** This document describes the target integrated release. An asterisk (*) marks the physical robot path and launch commands awaiting implementation and hardware acceptance (M10). Existing voice, test and simulation paths are unchanged.
 
 ## Highlights
@@ -270,6 +273,7 @@ ros2-hearing-speaking-llm-integration/
 │   ├── setup-guide.md
 │   ├── user-guide.md
 │   ├── testing.md
+│   ├── development-workflow.md            # shared workspace and multi-remote Git
 │   └── images/                             # all project visuals in one directory
 └── src/
     ├── hearing/                            # recording, Whisper, response, safety, controller
@@ -301,6 +305,7 @@ All visual assets are stored in `docs/images/`. Generated build artifacts, crede
 | [Architecture and ROS interfaces](docs/architecture.md) | Clear diagrams for Topics, Services, and unimplemented Actions; node responsibilities, lifecycle and motion safeguards |
 | [Installation and Setup](docs/setup-guide.md) | Python, ROS 2, ALSA, models, Gazebo, build and troubleshooting |
 | [User Guide](docs/user-guide.md) | Modes, spoken commands, Core Echo, CLI diagnostics and demonstrations |
+| **[Development Architecture and Git Workflow](docs/development-workflow.md)** | Shared workspace, isolated environments, independent GitHub repositories and safe publication workflow |
 | [Testing and Validation](docs/testing.md) | Historical evidence, benchmark interpretation and remaining gaps |
 
 ## Acknowledgements
